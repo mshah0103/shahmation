@@ -1,6 +1,3 @@
-# music database for ShahMation
-# all sql lives in this document
-
 import csv
 import hashlib
 import io
@@ -11,18 +8,15 @@ from pathlib import Path
 
 import mido
 
-# save to the database every 500 songs to make sure interrupts don't impact load
 BATCH_SIZE = 500
 
-# biggest midi upload allowed (2 MB)
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
 
-# one row of the music_item table
 @dataclass
 class MusicItem:
     music_id: int
-    source_kind: str  # "library" or "personal"
+    source_kind: str
     relative_path: str
     title: str
     composer: str | None
@@ -38,12 +32,10 @@ class MusicLibrary:
         self.personal_folder = Path(personal_folder)
         self.personal_folder.mkdir(parents=True, exist_ok=True)
 
-        # make the data folder if this is the first run
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(db_path)
-        self.conn.row_factory = sqlite3.Row  # picks out a column's value by name
+        self.conn.row_factory = sqlite3.Row
 
-        # IF NOT EXISTS so restarts do not wipe
         self.conn.executescript("""
             CREATE TABLE IF NOT EXISTS music_item (
                 music_id INTEGER PRIMARY KEY,
@@ -65,20 +57,16 @@ class MusicLibrary:
         self.conn.close()
 
     def load_index(self, csv_path):
-        # adds every song from LIBRARY_INDEX.csv that isn't in the database yet
-        # returns how many songs got added.
         if not Path(csv_path).exists():
             print("Warning: couldn't find", csv_path, "so the library is empty")
             return 0
 
-        # grab the paths that already exist
         rows = self.conn.execute(
             "SELECT relative_path FROM music_item WHERE source_kind = 'library'"
         ).fetchall()
         already_have = set(row["relative_path"] for row in rows)
 
         added = 0
-        # "with self.conn" if anything crashes the unfinished batch gets thrown out
         with self.conn, open(csv_path, newline="", encoding="utf-8-sig") as file:
             for row in csv.DictReader(file):
                 path = row["library_path"]
@@ -93,7 +81,6 @@ class MusicLibrary:
                 data = full_path.read_bytes()
                 sha256 = hashlib.sha256(data).hexdigest()
 
-                # if some old midi files are broken leave the length blank
                 try:
                     length = mido.MidiFile(full_path).length
                 except Exception:
@@ -112,8 +99,6 @@ class MusicLibrary:
         return added
 
     def make_where(self, text):
-        # builds the WHERE part for search() and count() so they always match
-        # ? placeholders mean whatever the user types is just text and can't be accidently run
         text = text.strip()
         if text == "":
             return "", []
@@ -121,8 +106,6 @@ class MusicLibrary:
         return " WHERE title LIKE ? OR composer LIKE ?", [pattern, pattern]
 
     def search(self, text, limit=200):
-        # finds songs where the title or composer has the text in it
-        # blank text = every song capped at 200 shown results
         where, params = self.make_where(text)
         rows = self.conn.execute(
             "SELECT * FROM music_item" + where + " ORDER BY composer, title LIMIT ?",
@@ -131,7 +114,6 @@ class MusicLibrary:
         return [MusicItem(**dict(row)) for row in rows]
 
     def count(self, text):
-        # how many songs match in total
         where, params = self.make_where(text)
         return self.conn.execute("SELECT COUNT(*) FROM music_item" + where, params).fetchone()[0]
 
@@ -147,9 +129,6 @@ class MusicLibrary:
         return self.library_folder / song.relative_path
 
     def add(self, name, data):
-        # saves an uploaded midi file into the personal folder and the database
-        # raises ValueError with a message shown if the upload is bad
-        # only keep the file name so ../ can't get out of the folder
         name = Path(name).name.strip()
         if Path(name).suffix.lower() not in (".mid", ".midi"):
             raise ValueError("Please pick a .mid or .midi file")
@@ -171,7 +150,6 @@ class MusicLibrary:
         if not has_notes:
             raise ValueError("The MIDI file has no notes in it")
 
-        # same name or same contents
         sha256 = hashlib.sha256(data).hexdigest()
         row = self.conn.execute(
             "SELECT 1 FROM music_item WHERE source_kind = 'personal' AND relative_path = ?",
@@ -185,12 +163,10 @@ class MusicLibrary:
         if row:
             raise ValueError("That song is already in the library as '" + row["title"] + "'")
 
-        # mac file names aren't case sensitive so Song.mid could overwrite song.mid
         path = self.personal_folder / name
         if path.exists():
             raise ValueError("You already have a song with that file name")
 
-        # if the file can't be saved the insert gets thrown out
         try:
             with self.conn:
                 cursor = self.conn.execute(
@@ -200,7 +176,6 @@ class MusicLibrary:
                 )
                 path.write_bytes(data)
         except Exception:
-            # cleans up halfsies
             if path.exists():
                 path.unlink()
             raise

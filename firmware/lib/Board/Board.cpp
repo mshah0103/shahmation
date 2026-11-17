@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// reads one number after a space (ex." 60"). gives back false if it isn't a clean number
 static bool readNumber(const char* text, long* number, const char** after) {
   if (text[0] != ' ' || text[1] == ' ') {
     return false;
@@ -11,10 +10,10 @@ static bool readNumber(const char* text, long* number, const char** after) {
   char* end;
   *number = strtol(text + 1, &end, 10);
   if (end == text + 1) {
-    return false;   // no digits at all
+    return false;
   }
   if (*end != ' ' && *end != '\0') {
-    return false;   // junk stuck on the end (ex.60abc)
+    return false;
   }
   *after = end;
   return true;
@@ -71,19 +70,18 @@ int Board::power(int channel) {
 
 const char* Board::feed(char c) {
   if (c == '\r') {
-    return nullptr;   // ignore so PING\r\n works too
+    return nullptr;
   }
   if (c != '\n') {
     if (length < MAX_LINE) {
       line[length] = c;
       length++;
     } else {
-      tooLong = true;   // no room left, keep going until the newline
+      tooLong = true;
     }
     return nullptr;
   }
 
-  // newline so the line is finished
   line[length] = '\0';
   bool wasTooLong = tooLong;
   int wasLength = length;
@@ -95,13 +93,12 @@ const char* Board::feed(char c) {
     return reply;
   }
   if (wasLength == 0) {
-    return nullptr;   // empty line
+    return nullptr;
   }
   return receive(line);
 }
 
 const char* Board::receive(const char* text) {
-  // command word is everything before the first space
   const char* rest = strchr(text, ' ');
   int wordLength;
   if (rest == nullptr) {

@@ -5,7 +5,6 @@
 void setUp() {}
 void tearDown() {}
 
-// feeds every char and gives back the last reply that wasn't null
 const char* send(Board& b, const char* text) {
   const char* last = nullptr;
   for (int i = 0; text[i] != '\0'; i++) {
@@ -50,7 +49,6 @@ void test_alloff() {
   TEST_ASSERT_EQUAL_INT(0, b.onCount());
 }
 
-// damaged commands do nothing and get an error back
 void check_rejected(const char* text, const char* expected) {
   Board b;
   TEST_ASSERT_EQUAL_STRING(expected, send(b, text));

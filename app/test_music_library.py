@@ -1,7 +1,3 @@
-# tests for the music database
-# each test is named after the test case
-# run from the app folder with: python -m unittest -v
-
 import io
 import sqlite3
 import tempfile
@@ -15,7 +11,6 @@ from music_library import MusicLibrary, MAX_UPLOAD_BYTES
 
 
 def make_midi(path):
-    # makes a midi file with one note so mido can read it
     path.parent.mkdir(parents=True, exist_ok=True)
     song = mido.MidiFile()
     track = mido.MidiTrack()
@@ -26,7 +21,6 @@ def make_midi(path):
 
 
 def midi_bytes(note=60):
-    # same as make_midi but gives back the bytes like an upload would
     song = mido.MidiFile()
     track = mido.MidiTrack()
     track.append(mido.Message("note_on", note=note, velocity=64, time=0))
@@ -49,12 +43,9 @@ class MusicLibraryTests(unittest.TestCase):
         make_midi(self.lib_folder / "A-D/Claude Debussy/Clair de Lune.mid")
         make_midi(self.lib_folder / "Q-T/Scott Joplin/Maple Leaf Rag.mid")
         make_midi(self.lib_folder / "A-D/Antonín Dvořák/Humoresque.mid")
-        # junk file that isn't midi
         (self.lib_folder / "A-D/Bad").mkdir(parents=True)
         (self.lib_folder / "A-D/Bad/Broken.mid").write_bytes(b"not midi")
 
-        # same columns as the real LIBRARY_INDEX.csv
-        # the last row points at a file that doesn't exist
         self.csv_path.write_text(
             "composer,piece,library_path\n"
             "Claude Debussy,Clair de Lune,A-D/Claude Debussy/Clair de Lune.mid\n"
@@ -80,7 +71,6 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.load_index(self.csv_path), 4)
         self.library.close()
 
-        # reopen like the app restarted
         self.library = MusicLibrary(self.db_path, self.lib_folder, self.personal)
         count = self.library.conn.execute("SELECT COUNT(*) FROM music_item").fetchone()[0]
         self.assertEqual(count, 4)
@@ -160,13 +150,11 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertGreater(item.duration_seconds, 0)
         self.assertTrue((self.personal / "My Song.mid").exists())
 
-        # reopen like the app restarted
         self.library.close()
         self.library = MusicLibrary(self.db_path, self.lib_folder, self.personal)
         self.assertEqual(self.library.search("my song")[0].music_id, item.music_id)
 
     def test_tc_r01_rejects_bad_files(self):
-        # real midi file but nothing plays
         no_notes = mido.MidiFile()
         no_notes.tracks.append(mido.MidiTrack([mido.MetaMessage("end_of_track", time=0)]))
         buffer = io.BytesIO()
@@ -191,20 +179,16 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertTrue((self.personal / "evil.mid").exists())
 
         item = self.library.add("'; DROP TABLE music_item; --.mid", midi_bytes(62))
-        # the underscore turns into a space
         self.assertEqual(item.title, "'; DROP TABLE music item; --")
         self.assertEqual(self.library.count(""), 2)
 
     def test_tc_r03_duplicate_upload(self):
         self.library.add("a.mid", midi_bytes())
-        # same name different song
         with self.assertRaises(ValueError):
             self.library.add("a.mid", midi_bytes(62))
-        # different name same song
         with self.assertRaises(ValueError):
             self.library.add("b.mid", midi_bytes())
         self.assertEqual(self.library.count(""), 1)
-        # file already on disk that the db doesn't know about
         (self.personal / "old.mid").write_bytes(b"old")
         with self.assertRaises(ValueError):
             self.library.add("old.mid", midi_bytes(65))
@@ -215,7 +199,6 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.add("tune.midi", midi_bytes(64)).title, "tune")
 
     def test_tc_r04_failed_save_rolls_back(self):
-        # personal is a plain file now so saving can't work
         self.personal.rmdir()
         self.personal.write_text("x")
         with self.assertRaises(OSError):

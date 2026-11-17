@@ -4,21 +4,21 @@
 #include "KeyChannel.h"
 #include "SafetyTimer.h"
 
-const int BOARD_NUMBER = 1;   // change per board when routing to all boards
+const int BOARD_NUMBER = 1;
 #ifdef FULL_PIANO
 const int NUM_KEYS = 88;
 #else
 const int NUM_KEYS = 16;
 #endif
-const int FIRST_NOTE = 21;    // A0
+const int FIRST_NOTE = 21;
 const int LAST_NOTE = FIRST_NOTE + NUM_KEYS - 1;
 const int MAX_LINE = 32;
 
 class Board {
  public:
-  Board();                          // everything starts off
-  const char* feed(char c);         // returns a reply when a line finishes otherwise nullptr
-  const char* receive(const char* line);  // handles one full line (no newline)
+  Board();
+  const char* feed(char c);
+  const char* receive(const char* line);
   void update(unsigned long now);
   void allOff();
   bool isOn(int note);

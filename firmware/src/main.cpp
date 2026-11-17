@@ -11,7 +11,7 @@ void setup() {
   analogWriteRange(255);
   for (int i = 0; i < NUM_KEYS; i++) {
     pinMode(KEY_PINS[i], OUTPUT);
-    analogWrite(KEY_PINS[i], 0);   // everything starts off (TC-R16)
+    analogWrite(KEY_PINS[i], 0);
     lastPower[i] = 0;
   }
   Serial.begin(115200);
@@ -21,7 +21,6 @@ void setup() {
 void loop() {
   board.update(millis());
 
-  // read whatever came in and answer once a full line is there
   while (Serial.available()) {
     const char* r = board.feed(Serial.read());
     if (r) {

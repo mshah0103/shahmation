@@ -1,5 +1,3 @@
-// lets me type commands to the Board code on my laptop when the pico isn't plugged in
-// it's the exact same Board.cpp the firmware uses, this just swaps Serial for the keyboard
 #include <chrono>
 #include <cstdio>
 #include <cstring>
