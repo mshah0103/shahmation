@@ -126,6 +126,38 @@ class BoardConnectionTests(unittest.TestCase):
         self.board.test_note(25)
         self.assertEqual(self.ports[0].lines[1:], ["ON 25 64", "OFF 25"])
 
+    def test_key_board_plays_its_notes(self):
+        self.board.connect(["fake"])
+        self.assertFalse(self.board.is_master)
+        self.assertTrue(self.board.plays(21))
+        self.assertTrue(self.board.plays(36))
+        self.assertFalse(self.board.plays(37))
+
+    def test_master_board_has_the_pedal(self):
+        def open_master(name, baud, timeout=None, exclusive=False):
+            port = FakePort(name, baud, timeout, exclusive)
+            port.hello_reply = "ID SHAHMATION MASTER 0 0 0"
+            self.ports.append(port)
+            return port
+        board = BoardConnection(open_port=open_master)
+        board.connect(["master"])
+        self.assertTrue(board.is_master)
+        self.assertEqual(board.board_number, 0)
+        self.assertFalse(board.plays(30))
+        board.pedal(True)
+        board.pedal(False)
+        self.assertEqual(self.ports[0].lines, ["HELLO", "PEDAL 1", "PEDAL 0"])
+
+    def test_unknown_role_rejected(self):
+        def open_odd(name, baud, timeout=None, exclusive=False):
+            port = FakePort(name, baud, timeout, exclusive)
+            port.hello_reply = "ID SHAHMATION LIGHTS 1 21 36"
+            self.ports.append(port)
+            return port
+        board = BoardConnection(open_port=open_odd)
+        with self.assertRaises(ConnectionError):
+            board.connect(["odd"])
+
 
 
 @unittest.skipUnless(SIM_PROGRAM.exists(), "simulator not built")
@@ -141,14 +173,21 @@ class SimulatedBoardTests(unittest.TestCase):
         self.board.connect()
         self.assertTrue(self.board.connected)
         self.assertTrue(self.board.simulated)
-        self.assertEqual((self.board.first_note, self.board.last_note), (21, 108))
+        self.assertEqual((self.board.first_note, self.board.last_note), (21, 36))
 
     def test_notes_and_errors_come_from_firmware(self):
         self.board.connect()
-        self.assertEqual(self.board.note_on(60, 100), "OK")
-        self.assertEqual(self.board.note_off(60), "OK")
+        self.assertEqual(self.board.note_on(30, 100), "OK")
+        self.assertEqual(self.board.note_off(30), "OK")
         with self.assertRaises(ValueError):
-            self.board.note_on(109, 100)
+            self.board.note_on(37, 100)
+
+    def test_master_simulator(self):
+        self.board.connect(["sim0"])
+        self.assertTrue(self.board.is_master)
+        self.assertEqual(self.board.pedal(True), "OK")
+        with self.assertRaises(ValueError):
+            self.board.note_on(30, 100)
 
     def test_panic_disconnects(self):
         self.board.connect()

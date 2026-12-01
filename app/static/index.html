@@ -49,6 +49,13 @@
           </svg>
           <span>Key Check</span>
         </a>
+        <a href="#voicing" data-tab="voicing">
+          <svg class="icon" viewBox="0 0 24 24">
+            <path d="M6 3.5V8M6 12v8.5M12 3.5v10M12 17.5v3M18 3.5V6M18 10v10.5" />
+            <circle cx="6" cy="10" r="2" /><circle cx="12" cy="15.5" r="2" /><circle cx="18" cy="8" r="2" />
+          </svg>
+          <span>Voicing</span>
+        </a>
       </nav>
 
       <main class="content">
@@ -80,7 +87,7 @@
               <p id="nowComposer" class="now-composer"></p>
               <a id="openLibrary" class="link" href="#library">Open the library</a>
               <div id="progress" class="progress">
-                <div class="groove"><div id="progressFill" class="fill"></div></div>
+                <div id="groove" class="groove-hit" title="Click to jump"><div class="groove"><div id="progressFill" class="fill"></div></div></div>
                 <div class="times"><span id="timePos">0:00</span><span id="timeLen">0:00</span></div>
               </div>
               <div class="transport">
@@ -88,6 +95,16 @@
                   <svg class="icon" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /><path opacity=".45" d="M9.5 9.5h5v5h-5z" /></svg>
                 </button>
                 <button id="playButton" class="play-disc" aria-label="Play"></button>
+              </div>
+              <div class="speed">
+                <span class="speed-label">Speed</span>
+                <button id="slower" class="disc" aria-label="Slower">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13" /></svg>
+                </button>
+                <span id="speedText" class="speed-text">1.0×</span>
+                <button id="faster" class="disc" aria-label="Faster">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13M12 5.5v13" /></svg>
+                </button>
               </div>
               <p id="nowError" class="error" role="alert"></p>
             </div>
@@ -112,9 +129,45 @@
               </label>
             </div>
             <p id="uploadStatus" class="note"></p>
-            <p id="statusLine" class="note">Loading the library…</p>
-            <div class="table-head"><span>Title</span><span>Composer</span><span>Length</span></div>
-            <ul id="songList" class="songs"></ul>
+            <div class="views">
+              <button class="view" data-view="songs">Songs</button>
+              <button class="view" data-view="composers">Composers</button>
+              <button class="view" data-view="mine">My MIDI</button>
+            </div>
+
+            <div id="songsView">
+              <p id="statusLine" class="note">Loading the library…</p>
+              <div class="table-head"><span>Title</span><span>Composer</span><span>Length</span></div>
+              <ul id="songList" class="songs"></ul>
+            </div>
+
+            <div id="composersView" class="flow-layout" hidden>
+              <div class="flow-side">
+                <div id="flow" class="flow"></div>
+                <div class="flow-floor"></div>
+                <div class="flow-controls">
+                  <button id="flowLeft" class="disc" aria-label="Previous composer">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" /></svg>
+                  </button>
+                  <input id="flowSlider" type="range" min="0" max="0" value="0" aria-label="Scroll through composers" />
+                  <button id="flowRight" class="disc" aria-label="Next composer">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" /></svg>
+                  </button>
+                </div>
+                <p id="flowName" class="flow-name"></p>
+                <p id="flowCount" class="flow-count"></p>
+              </div>
+              <div class="flow-list">
+                <p id="flowHeader" class="list-header"></p>
+                <ul id="composerSongs" class="songs"></ul>
+              </div>
+            </div>
+
+            <div id="mineView" hidden>
+              <p id="mineStatus" class="note"></p>
+              <div class="table-head mine"><span>Title</span><span>Composer</span><span>Length</span></div>
+              <ul id="mineList" class="songs"></ul>
+            </div>
           </div>
         </section>
 
@@ -128,8 +181,9 @@
                   <span>Status</span>
                   <span><span id="boardDot" class="dot"></span> <span id="boardState">Not connected</span></span>
                 </div>
-                <div class="info-row"><span>Board</span><span id="boardNumber">–</span></div>
+                <div class="info-row"><span>Boards</span><span id="boardNumber">–</span></div>
                 <div class="info-row"><span>Notes</span><span id="boardNotes">–</span></div>
+                <div class="info-row"><span>Pedal</span><span id="boardPedal">–</span></div>
                 <button id="boardConnect" class="pill lacquer">Connect</button>
               </div>
 
@@ -147,6 +201,56 @@
                 <div id="keyStrip" class="key-strip"></div>
                 <button id="testButton" class="pill brass big">Test</button>
                 <p id="keyCheckStatus" class="note"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="voicing" hidden>
+          <div class="page">
+            <h1 class="page-title">Voicing</h1>
+            <div class="panels">
+              <div class="panel test-panel">
+                <h2 class="panel-title">Key calibration</h2>
+                <div class="stepper">
+                  <button id="calDown" class="disc" aria-label="Lower note">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13" /></svg>
+                  </button>
+                  <div class="readout"><span id="calNumber">21</span><span id="calName">A0</span></div>
+                  <button id="calUp" class="disc" aria-label="Higher note">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13M12 5.5v13" /></svg>
+                  </button>
+                </div>
+                <div class="info-row"><span>Board</span><span id="calBoard">–</span></div>
+                <label class="slider-row">
+                  <span>Minimum strike</span>
+                  <input id="strikeSlider" type="range" min="1" max="255" value="90" />
+                  <span id="strikeValue" class="slider-value">90</span>
+                </label>
+                <label class="slider-row">
+                  <span>Hold</span>
+                  <input id="holdSlider" type="range" min="0" max="120" value="45" />
+                  <span id="holdValue" class="slider-value">45</span>
+                </label>
+                <div class="buttons">
+                  <button id="calTest" class="pill lacquer">Test</button>
+                  <button id="calSave" class="pill brass">Save</button>
+                </div>
+                <p id="calStatus" class="note"></p>
+              </div>
+
+              <div class="panel board-panel">
+                <h2 class="panel-title">Sustain pedal</h2>
+                <label class="slider-row">
+                  <span>Hold</span>
+                  <input id="pedalSlider" type="range" min="40" max="255" value="150" />
+                  <span id="pedalValue" class="slider-value">150</span>
+                </label>
+                <div class="buttons">
+                  <button id="pedalTest" class="pill lacquer">Test</button>
+                  <button id="pedalSave" class="pill brass">Save</button>
+                </div>
+                <p id="pedalStatus" class="note"></p>
               </div>
             </div>
           </div>

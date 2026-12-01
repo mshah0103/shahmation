@@ -220,6 +220,93 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.file_path(mine), self.personal / "Mine.mid")
         self.assertIsNone(self.library.get(99999))
 
+    def test_tc_m08_edit_my_song(self):
+        mine = self.library.add("my_tune.mid", midi_bytes())
+        song = self.library.edit(mine.music_id, "  Evening   Waltz ", "Malhar Shah")
+        self.assertEqual(song.title, "Evening Waltz")
+        self.assertEqual(song.composer, "Malhar Shah")
+        self.assertEqual(song.relative_path, "my_tune.mid")
+        self.assertTrue((self.personal / "my_tune.mid").exists())
+        self.assertEqual(self.library.search("waltz")[0].music_id, mine.music_id)
+
+        song = self.library.edit(mine.music_id, "Evening Waltz", "   ")
+        self.assertIsNone(song.composer)
+
+    def test_tc_m08_library_songs_are_protected(self):
+        self.library.load_index(self.csv_path)
+        song = self.library.search("maple")[0]
+        with self.assertRaises(ValueError):
+            self.library.edit(song.music_id, "New Name", "Someone")
+        self.assertEqual(self.library.get(song.music_id).title, "Maple Leaf Rag")
+        with self.assertRaises(ValueError):
+            self.library.edit(99999, "New Name", "")
+
+    def test_edit_checks_text(self):
+        mine = self.library.add("a.mid", midi_bytes())
+        for title, composer in [("", "x"), ("   ", "x"), ("x" * 121, ""), ("ok", "y" * 121), (None, "x")]:
+            with self.assertRaises(ValueError):
+                self.library.edit(mine.music_id, title, composer)
+        self.assertEqual(self.library.get(mine.music_id).title, "a")
+        song = self.library.edit(mine.music_id, "Line\none\ttwo\x00", None)
+        self.assertEqual(song.title, "Line one two")
+        self.assertEqual(len(self.library.edit(mine.music_id, "x" * 120, "").title), 120)
+
+    def test_tc_r02_code_like_edits_are_just_text(self):
+        mine = self.library.add("a.mid", midi_bytes())
+        title = "Robert'); DROP TABLE music_item; --"
+        song = self.library.edit(mine.music_id, title, "<script>alert(1)</script>")
+        self.assertEqual(song.title, title)
+        self.assertEqual(song.composer, "<script>alert(1)</script>")
+        self.assertEqual(self.library.count(""), 1)
+
+    def test_personal_list_only_has_my_songs(self):
+        self.library.load_index(self.csv_path)
+        self.library.add("b song.mid", midi_bytes(70))
+        self.library.add("a song.mid", midi_bytes(72))
+        self.assertEqual([song.title for song in self.library.personal()], ["a song", "b song"])
+
+
+class ComposerTests(unittest.TestCase):
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        folder = Path(self.temp.name)
+        rows = [
+            ("Franz Liszt", "La Campanella", "E-H/Liszt/a.mid"),
+            ("Franz Liszt — Vladimir Horowitz", "Hungarian Rhapsody 2", "E-H/Liszt/b.mid"),
+            ("Franz Lisztmann", "Fake", "E-H/Other/c.mid"),
+            ("Antonín Dvořák", "Humoresque", "A-D/Dvorak/d.mid"),
+            ("Claude Debussy", "Clair de Lune", "A-D/Debussy/e.mid"),
+            ("[Composer Unknown] Jazz 1", "Mystery", "_Composer Unknown/f.mid"),
+        ]
+        lines = ["composer,piece,library_path"]
+        for composer, piece, path in rows:
+            make_midi(folder / "lib" / path)
+            lines.append(composer + "," + piece + "," + path)
+        (folder / "index.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.library = MusicLibrary(folder / "music.db", folder / "lib", folder / "personal")
+        self.library.load_index(folder / "index.csv")
+
+    def tearDown(self):
+        self.library.close()
+        self.temp.cleanup()
+
+    def test_composers_grouped_and_sorted_by_surname(self):
+        composers = self.library.composers()
+        self.assertEqual([c["name"] for c in composers], ["Claude Debussy", "Antonín Dvořák", "Franz Liszt", "Franz Lisztmann"])
+        self.assertEqual(composers[2]["songs"], 2)
+
+    def test_personal_songs_not_in_composers(self):
+        mine = self.library.add("mine.mid", midi_bytes(70))
+        self.library.edit(mine.music_id, "Mine", "Aaron Aardvark")
+        self.assertNotIn("Aaron Aardvark", [c["name"] for c in self.library.composers()])
+
+    def test_songs_by_composer(self):
+        titles = [song.title for song in self.library.by_composer("Franz Liszt")]
+        self.assertEqual(titles, ["Hungarian Rhapsody 2", "La Campanella"])
+        self.assertEqual(self.library.by_composer("Nobody"), [])
+        self.assertEqual(self.library.by_composer("%"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

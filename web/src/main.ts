@@ -10,25 +10,42 @@ type SongsResponse = {
   songs: Song[];
 };
 
+type Composer = {
+  name: string;
+  songs: number;
+};
+
+type BoardSummary = {
+  board_number: number;
+  master: boolean;
+  first_note: number;
+  last_note: number;
+};
+
 type BoardInfo = {
   connected: boolean;
-  board_number: number | null;
+  simulated: boolean;
+  boards: BoardSummary[];
   first_note: number | null;
   last_note: number | null;
-  simulated: boolean;
+  pedal: boolean;
 };
 
 type PlayerStatus = {
   state: "idle" | "playing" | "paused";
+  music_id: number | null;
   title: string | null;
   position: number;
   length: number;
+  speed: number;
   error: string | null;
 };
 
 const PLAY_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg>';
 const PAUSE_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z" /></svg>';
+const EDIT_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M5 19l1-4.5L15.5 5l3.5 3.5L9.5 18z" /><path opacity=".45" d="M13.5 7l3.5 3.5" /></svg>';
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const TABS = ["now", "library", "keys", "voicing"];
 
 function el(id: string): HTMLElement {
   return document.getElementById(id) as HTMLElement;
@@ -38,6 +55,7 @@ const navLinks = document.querySelectorAll<HTMLAnchorElement>(".nav a");
 const nowScreen = el("now");
 const libraryScreen = el("library");
 const keysScreen = el("keys");
+const voicingScreen = el("voicing");
 const panicScreen = el("panicScreen");
 
 const headerDot = el("headerDot");
@@ -54,11 +72,15 @@ const nowTitle = el("nowTitle");
 const nowComposer = el("nowComposer");
 const openLibrary = el("openLibrary");
 const progress = el("progress");
+const groove = el("groove");
 const progressFill = el("progressFill");
 const timePos = el("timePos");
 const timeLen = el("timeLen");
 const playButton = el("playButton") as HTMLButtonElement;
 const stopButton = el("stopButton") as HTMLButtonElement;
+const slower = el("slower") as HTMLButtonElement;
+const faster = el("faster") as HTMLButtonElement;
+const speedText = el("speedText");
 const nowError = el("nowError");
 
 const mini = el("mini");
@@ -72,13 +94,30 @@ const searchBox = el("searchBox") as HTMLInputElement;
 const dropBox = el("dropBox");
 const fileInput = el("fileInput") as HTMLInputElement;
 const uploadStatus = el("uploadStatus");
+const viewButtons = document.querySelectorAll<HTMLButtonElement>(".view");
+const songsView = el("songsView");
+const composersView = el("composersView");
+const mineView = el("mineView");
 const statusLine = el("statusLine");
 const songList = el("songList");
+
+const flow = el("flow");
+const flowLeft = el("flowLeft") as HTMLButtonElement;
+const flowRight = el("flowRight") as HTMLButtonElement;
+const flowSlider = el("flowSlider") as HTMLInputElement;
+const flowName = el("flowName");
+const flowCount = el("flowCount");
+const flowHeader = el("flowHeader");
+const composerSongs = el("composerSongs");
+
+const mineStatus = el("mineStatus");
+const mineList = el("mineList");
 
 const boardDot = el("boardDot");
 const boardState = el("boardState");
 const boardNumber = el("boardNumber");
 const boardNotes = el("boardNotes");
+const boardPedal = el("boardPedal");
 const boardConnect = el("boardConnect") as HTMLButtonElement;
 const noteNumber = el("noteNumber");
 const noteNameText = el("noteName");
@@ -88,20 +127,62 @@ const keyStrip = el("keyStrip");
 const testButton = el("testButton") as HTMLButtonElement;
 const keyCheckStatus = el("keyCheckStatus");
 
+const calDown = el("calDown") as HTMLButtonElement;
+const calUp = el("calUp") as HTMLButtonElement;
+const calNumber = el("calNumber");
+const calName = el("calName");
+const calBoard = el("calBoard");
+const strikeSlider = el("strikeSlider") as HTMLInputElement;
+const strikeValue = el("strikeValue");
+const holdSlider = el("holdSlider") as HTMLInputElement;
+const holdValue = el("holdValue");
+const calTest = el("calTest") as HTMLButtonElement;
+const calSave = el("calSave") as HTMLButtonElement;
+const calStatus = el("calStatus");
+const pedalSlider = el("pedalSlider") as HTMLInputElement;
+const pedalValue = el("pedalValue");
+const pedalTest = el("pedalTest") as HTMLButtonElement;
+const pedalSave = el("pedalSave") as HTMLButtonElement;
+const pedalStatus = el("pedalStatus");
+
 let currentTab = "library";
+let libraryView = "songs";
 let panicked = false;
 let currentSong: Song | null = null;
-let player: PlayerStatus = { state: "idle", title: null, position: 0, length: 0, error: null };
-let board: BoardInfo = { connected: false, board_number: null, first_note: null, last_note: null, simulated: false };
+let player: PlayerStatus = { state: "idle", music_id: null, title: null, position: 0, length: 0, speed: 1, error: null };
+let board: BoardInfo = { connected: false, simulated: false, boards: [], first_note: null, last_note: null, pedal: false };
 let boardMessage = "";
 let cardShows = "";
 let iconShows = "";
 let stripFirst = 21;
 let stripLast = 36;
 let pickedNote = 21;
+let calNote = 21;
+let calBusy = false;
+let pedalBusy = false;
+let composers: Composer[] = [];
+let flowCards: HTMLElement[] = [];
+let flowIndex = 0;
+let flowTimer: number | undefined;
+let swipeStart: number | null = null;
+let swiped = false;
 
-async function post(url: string): Promise<any> {
-  const response = await fetch(url, { method: "POST" });
+async function post(url: string, body?: object): Promise<any> {
+  const options: RequestInit = { method: "POST" };
+  if (body) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error ?? "Something went wrong");
+  }
+  return data;
+}
+
+async function get(url: string): Promise<any> {
+  const response = await fetch(url);
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.error ?? "Something went wrong");
@@ -122,20 +203,40 @@ function noteName(note: number): string {
   return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
 }
 
+function works(count: number): string {
+  return count + (count === 1 ? " work" : " works");
+}
+
+function splitName(composer: string | null): string[] {
+  let name = composer ?? "";
+  if (name.startsWith("[")) {
+    name = "";
+  }
+  name = name.split(" — ")[0];
+  const names = name === "" ? [] : name.split(" ");
+  const surname = names.pop() ?? "";
+  return [names.join(" "), surname];
+}
+
 function showScreens() {
   let tab = location.hash.slice(1);
-  if (tab !== "now" && tab !== "library" && tab !== "keys") {
+  if (!TABS.includes(tab)) {
     tab = "library";
   }
+  const changed = tab !== currentTab;
   currentTab = tab;
   nowScreen.hidden = panicked || tab !== "now";
   libraryScreen.hidden = panicked || tab !== "library";
   keysScreen.hidden = panicked || tab !== "keys";
+  voicingScreen.hidden = panicked || tab !== "voicing";
   panicScreen.hidden = !panicked;
   for (const link of navLinks) {
     link.classList.toggle("active", link.dataset.tab === tab);
   }
   showMini();
+  if (changed && tab === "voicing") {
+    loadVoicing();
+  }
 }
 
 function showMini() {
@@ -150,35 +251,39 @@ for (const link of navLinks) {
   });
 }
 
-function showSongs(songs: Song[]) {
-  songList.replaceChildren();
+function makeSongRow(song: Song): HTMLLIElement {
+  const row = document.createElement("li");
+  row.className = "song";
+  row.dataset.id = String(song.music_id);
+
+  const text = document.createElement("div");
+  text.className = "song-text";
+  const title = document.createElement("span");
+  title.className = "song-title";
+  title.textContent = song.title;
+  const composer = document.createElement("span");
+  composer.className = "song-composer";
+  composer.textContent = song.composer ?? "";
+  text.append(title, composer);
+
+  const length = document.createElement("span");
+  length.className = "song-length";
+  length.textContent = formatLength(song.duration_seconds);
+
+  const button = document.createElement("button");
+  button.className = "row-play";
+  button.setAttribute("aria-label", "Play " + song.title);
+  button.innerHTML = "<span>" + PLAY_ICON + "</span>";
+
+  row.append(text, length, button);
+  row.addEventListener("click", () => playSong(song));
+  return row;
+}
+
+function showSongs(list: HTMLElement, songs: Song[]) {
+  list.replaceChildren();
   for (const song of songs) {
-    const row = document.createElement("li");
-    row.className = "song";
-    row.dataset.id = String(song.music_id);
-
-    const text = document.createElement("div");
-    text.className = "song-text";
-    const title = document.createElement("span");
-    title.className = "song-title";
-    title.textContent = song.title;
-    const composer = document.createElement("span");
-    composer.className = "song-composer";
-    composer.textContent = song.composer ?? "";
-    text.append(title, composer);
-
-    const length = document.createElement("span");
-    length.className = "song-length";
-    length.textContent = formatLength(song.duration_seconds);
-
-    const button = document.createElement("button");
-    button.className = "row-play";
-    button.setAttribute("aria-label", "Play " + song.title);
-    button.innerHTML = "<span>" + PLAY_ICON + "</span>";
-
-    row.append(text, length, button);
-    row.addEventListener("click", () => playSong(song));
-    songList.appendChild(row);
+    list.appendChild(makeSongRow(song));
   }
   markPlayingRow();
 }
@@ -195,7 +300,7 @@ async function search(query: string) {
       return;
     }
 
-    showSongs(data.songs);
+    showSongs(songList, data.songs);
     if (data.total === 0) {
       statusLine.textContent = "No songs match '" + query + "'";
     } else {
@@ -212,9 +317,32 @@ async function search(query: string) {
 
 let typingTimer: number | undefined;
 searchBox.addEventListener("input", () => {
+  if (libraryView !== "songs") {
+    showView("songs");
+  }
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => search(searchBox.value.trim()), 250);
 });
+
+function showView(view: string) {
+  libraryView = view;
+  songsView.hidden = view !== "songs";
+  composersView.hidden = view !== "composers";
+  mineView.hidden = view !== "mine";
+  for (const button of viewButtons) {
+    button.classList.toggle("active", button.dataset.view === view);
+  }
+  if (view === "composers" && composers.length === 0) {
+    loadComposers();
+  }
+  if (view === "mine") {
+    loadMine();
+  }
+}
+
+for (const button of viewButtons) {
+  button.addEventListener("click", () => showView(button.dataset.view ?? "songs"));
+}
 
 async function uploadFile(file: File) {
   if (file.size > 2 * 1024 * 1024) {
@@ -230,8 +358,7 @@ async function uploadFile(file: File) {
     const data = await response.json();
     if (response.ok) {
       uploadStatus.textContent = "Added '" + data.title + "'";
-      searchBox.value = data.title;
-      search(data.title);
+      showView("mine");
     } else {
       uploadStatus.textContent = data.error;
     }
@@ -265,7 +392,182 @@ dropBox.addEventListener("drop", (event) => {
 window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
 
+async function loadMine(message = "") {
+  try {
+    const data = await get("/api/songs/personal");
+    mineList.replaceChildren();
+    for (const song of data.songs as Song[]) {
+      const row = makeSongRow(song);
+      row.classList.add("mine");
+      const edit = document.createElement("button");
+      edit.className = "row-edit";
+      edit.setAttribute("aria-label", "Edit " + song.title);
+      edit.innerHTML = EDIT_ICON;
+      edit.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openEditor(row, song);
+      });
+      row.insertBefore(edit, row.lastChild);
+      mineList.appendChild(row);
+    }
+    mineStatus.textContent = data.songs.length === 0 ? "No MIDI files of your own yet" : message;
+    markPlayingRow();
+  } catch (e) {
+    mineStatus.textContent = (e as Error).message;
+  }
+}
+
+function openEditor(row: HTMLElement, song: Song) {
+  for (const old of mineList.querySelectorAll(".edit-row")) {
+    old.remove();
+  }
+  const item = document.createElement("li");
+  item.className = "edit-row";
+  const form = document.createElement("form");
+  form.className = "editor";
+  form.innerHTML =
+    '<label><span>Title</span><input name="title" maxlength="120" autocomplete="off" /></label>' +
+    '<label><span>Composer</span><input name="composer" maxlength="120" autocomplete="off" /></label>' +
+    '<div class="buttons"><button type="button" class="pill lacquer">Cancel</button>' +
+    '<button type="submit" class="pill brass">Save</button></div>' +
+    '<p class="error" role="alert"></p>';
+  const titleBox = form.querySelector('[name="title"]') as HTMLInputElement;
+  const composerBox = form.querySelector('[name="composer"]') as HTMLInputElement;
+  const cancel = form.querySelector('[type="button"]') as HTMLButtonElement;
+  const problem = form.querySelector(".error") as HTMLElement;
+  titleBox.value = song.title;
+  composerBox.value = song.composer ?? "";
+
+  cancel.addEventListener("click", () => item.remove());
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const saved: Song = await post("/api/songs/edit?music_id=" + song.music_id, {
+        title: titleBox.value,
+        composer: composerBox.value,
+      });
+      if (currentSong && currentSong.music_id === saved.music_id) {
+        currentSong = saved;
+      }
+      loadMine("Saved '" + saved.title + "'");
+    } catch (e) {
+      problem.textContent = (e as Error).message;
+    }
+  });
+
+  item.appendChild(form);
+  row.after(item);
+  titleBox.focus();
+}
+
+function makeCard(given: string, surname: string, bottom: string): HTMLElement {
+  const copy = card.cloneNode(true) as HTMLElement;
+  copy.removeAttribute("id");
+  (copy.querySelector(".card-given") as HTMLElement).textContent = given;
+  (copy.querySelector(".card-surname") as HTMLElement).textContent = surname;
+  (copy.querySelector(".card-title") as HTMLElement).textContent = bottom;
+  return copy;
+}
+
+async function loadComposers() {
+  flowName.textContent = "Loading composers…";
+  try {
+    const data = await get("/api/composers");
+    composers = data.composers;
+  } catch (e) {
+    flowName.textContent = (e as Error).message;
+    return;
+  }
+  flow.replaceChildren();
+  flowCards = [];
+  for (let i = 0; i < composers.length; i++) {
+    const [given, surname] = splitName(composers[i].name);
+    const composerCard = makeCard(given, surname, works(composers[i].songs));
+    composerCard.classList.add("flow-card");
+    composerCard.addEventListener("click", () => {
+      if (!swiped) {
+        moveFlow(i);
+      }
+    });
+    flow.appendChild(composerCard);
+    flowCards.push(composerCard);
+  }
+  flowSlider.max = String(Math.max(composers.length - 1, 0));
+  moveFlow(flowIndex);
+}
+
+function placeCards() {
+  for (let i = 0; i < flowCards.length; i++) {
+    const d = i - flowIndex;
+    const side = Math.sign(d);
+    let x = 0;
+    let z = 0;
+    let angle = 0;
+    if (d !== 0) {
+      x = side * (60 + (Math.abs(d) - 1) * 28);
+      z = -180;
+      angle = side * -65;
+    }
+    const flowCard = flowCards[i];
+    flowCard.hidden = Math.abs(d) > 8;
+    flowCard.style.transform = "translateX(" + x + "%) translateZ(" + z + "px) rotateY(" + angle + "deg)";
+    flowCard.style.zIndex = String(100 - Math.abs(d));
+    flowCard.classList.toggle("centre", d === 0);
+  }
+}
+
+function moveFlow(index: number) {
+  if (composers.length === 0) {
+    return;
+  }
+  flowIndex = Math.min(Math.max(index, 0), composers.length - 1);
+  flowSlider.value = String(flowIndex);
+  placeCards();
+  const composer = composers[flowIndex];
+  flowName.textContent = composer.name;
+  flowCount.textContent = works(composer.songs);
+  flowLeft.disabled = flowIndex === 0;
+  flowRight.disabled = flowIndex === composers.length - 1;
+  clearTimeout(flowTimer);
+  flowTimer = setTimeout(() => loadComposerSongs(composer), 150);
+}
+
+async function loadComposerSongs(composer: Composer) {
+  const surname = splitName(composer.name)[1];
+  try {
+    const data = await get("/api/composer?name=" + encodeURIComponent(composer.name));
+    if (composers[flowIndex] !== composer) {
+      return;
+    }
+    flowHeader.textContent = surname + " · " + works(data.songs.length);
+    showSongs(composerSongs, data.songs);
+  } catch (e) {
+    flowHeader.textContent = (e as Error).message;
+  }
+}
+
+flowLeft.addEventListener("click", () => moveFlow(flowIndex - 1));
+flowRight.addEventListener("click", () => moveFlow(flowIndex + 1));
+flowSlider.addEventListener("input", () => moveFlow(Number(flowSlider.value)));
+
+flow.addEventListener("pointerdown", (event) => {
+  swipeStart = event.clientX;
+  swiped = false;
+});
+flow.addEventListener("pointerup", (event) => {
+  if (swipeStart === null) {
+    return;
+  }
+  const moved = event.clientX - swipeStart;
+  swipeStart = null;
+  if (Math.abs(moved) > 30) {
+    swiped = true;
+    moveFlow(flowIndex - Math.round(moved / 60));
+  }
+});
+
 function showBoard(info: BoardInfo) {
+  const justConnected = info.connected && !board.connected;
   board = info;
   app.classList.toggle("connected", info.connected);
 
@@ -274,28 +576,52 @@ function showBoard(info: BoardInfo) {
     dot.classList.toggle("err", !info.connected && boardMessage !== "");
   }
 
-  if (info.connected && info.first_note !== null && info.last_note !== null) {
-    const keys = info.last_note - info.first_note + 1;
+  if (info.connected) {
+    const keyBoards = info.boards.filter((b) => !b.master);
+    let keys = 0;
+    for (const b of keyBoards) {
+      keys += b.last_note - b.first_note + 1;
+    }
+    let numbers = keyBoards.map((b) => String(b.board_number)).join(", ");
+    if (numbers === "") {
+      numbers = "None";
+    }
+
     if (info.simulated) {
       statusText.textContent = "Simulated piano · " + keys + " keys";
-      boardNumber.textContent = "Simulated";
+    } else if (keyBoards.length === 1) {
+      statusText.textContent = "Board " + keyBoards[0].board_number + " · notes " + info.first_note + "–" + info.last_note;
     } else {
-      statusText.textContent = "Board " + info.board_number + " · notes " + info.first_note + "–" + info.last_note;
-      boardNumber.textContent = String(info.board_number);
+      statusText.textContent = keyBoards.length + " boards · " + keys + " keys";
     }
+    if (info.pedal) {
+      statusText.textContent += " · pedal";
+    }
+
     boardState.textContent = "Connected";
-    boardNotes.textContent =
-      info.first_note + " – " + info.last_note + "  ·  " + noteName(info.first_note) + " – " + noteName(info.last_note);
+    boardNumber.textContent = info.simulated ? numbers + " · simulated" : numbers;
+    boardPedal.textContent = info.pedal ? "Connected" : "Not found";
     boardConnect.textContent = "Reconnect";
-    if (info.first_note !== stripFirst || info.last_note !== stripLast) {
-      buildKeyStrip(info.first_note, info.last_note);
+    if (info.first_note !== null && info.last_note !== null) {
+      boardNotes.textContent =
+        info.first_note + " – " + info.last_note + "  ·  " + noteName(info.first_note) + " – " + noteName(info.last_note);
+      if (info.first_note !== stripFirst || info.last_note !== stripLast) {
+        buildKeyStrip(info.first_note, info.last_note);
+      }
+    } else {
+      boardNotes.textContent = "–";
     }
   } else {
     statusText.textContent = boardMessage || "Not connected";
     boardState.textContent = boardMessage || "Not connected";
     boardNumber.textContent = "–";
     boardNotes.textContent = "–";
+    boardPedal.textContent = "–";
     boardConnect.textContent = "Connect";
+  }
+
+  if (justConnected && currentTab === "voicing") {
+    loadVoicing();
   }
 }
 
@@ -379,6 +705,138 @@ testButton.addEventListener("click", async () => {
   }
 });
 
+function showSliders() {
+  strikeValue.textContent = strikeSlider.value;
+  holdValue.textContent = holdSlider.value;
+  pedalValue.textContent = pedalSlider.value;
+}
+
+for (const slider of [strikeSlider, holdSlider, pedalSlider]) {
+  slider.addEventListener("input", showSliders);
+}
+
+function setCalButtons() {
+  const ready = board.connected && board.first_note !== null;
+  calTest.disabled = !ready || calBusy;
+  calSave.disabled = !ready || calBusy;
+  pedalTest.disabled = !board.pedal || pedalBusy;
+  pedalSave.disabled = !board.pedal || pedalBusy;
+}
+
+function loadVoicing() {
+  pickCalNote(calNote);
+  loadPedal();
+}
+
+async function pickCalNote(note: number) {
+  const first = board.first_note ?? 21;
+  const last = board.last_note ?? 108;
+  calNote = Math.min(Math.max(note, first), last);
+  calNumber.textContent = String(calNote);
+  calName.textContent = noteName(calNote);
+  setCalButtons();
+  if (!board.connected || board.first_note === null) {
+    calBoard.textContent = "–";
+    calStatus.textContent = "Connect the boards first";
+    return;
+  }
+  const asked = calNote;
+  calStatus.textContent = "";
+  try {
+    const data = await get("/api/key?note=" + asked);
+    if (asked !== calNote) {
+      return;
+    }
+    strikeSlider.value = String(data.strike);
+    holdSlider.value = String(data.hold);
+    calBoard.textContent = String(data.board);
+    showSliders();
+  } catch (e) {
+    if (asked === calNote) {
+      calBoard.textContent = "–";
+      calStatus.textContent = (e as Error).message;
+    }
+  }
+}
+
+async function loadPedal() {
+  setCalButtons();
+  if (!board.pedal) {
+    pedalStatus.textContent = "Pedal board not connected";
+    return;
+  }
+  try {
+    const data = await get("/api/pedal");
+    pedalSlider.value = String(data.hold);
+    pedalStatus.textContent = "";
+    showSliders();
+  } catch (e) {
+    pedalStatus.textContent = (e as Error).message;
+  }
+}
+
+calDown.addEventListener("click", () => pickCalNote(calNote - 1));
+calUp.addEventListener("click", () => pickCalNote(calNote + 1));
+
+calTest.addEventListener("click", async () => {
+  const name = calNote + " · " + noteName(calNote);
+  calBusy = true;
+  setCalButtons();
+  calStatus.textContent = "Testing note " + name + "…";
+  try {
+    await post("/api/key/test?note=" + calNote + "&strike=" + strikeSlider.value + "&hold=" + holdSlider.value);
+    calStatus.textContent = "Tested note " + name + ", not saved yet";
+  } catch (e) {
+    calStatus.textContent = (e as Error).message;
+    pickCalNote(calNote);
+  }
+  calBusy = false;
+  setCalButtons();
+});
+
+calSave.addEventListener("click", async () => {
+  calBusy = true;
+  setCalButtons();
+  calStatus.textContent = "Saving…";
+  try {
+    const data = await post("/api/key/save?note=" + calNote);
+    calStatus.textContent = "Saved to board " + data.saved + " and read back";
+  } catch (e) {
+    calStatus.textContent = (e as Error).message;
+  }
+  calBusy = false;
+  setCalButtons();
+});
+
+pedalTest.addEventListener("click", async () => {
+  pedalBusy = true;
+  setCalButtons();
+  pedalStatus.textContent = "Testing the pedal…";
+  try {
+    await post("/api/pedal/test?hold=" + pedalSlider.value);
+    pedalStatus.textContent = "Tested hold " + pedalSlider.value + ", not saved yet";
+  } catch (e) {
+    pedalStatus.textContent = (e as Error).message;
+    loadPedal();
+  }
+  pedalBusy = false;
+  setCalButtons();
+});
+
+pedalSave.addEventListener("click", async () => {
+  pedalBusy = true;
+  setCalButtons();
+  pedalStatus.textContent = "Saving…";
+  try {
+    await post("/api/pedal/save");
+    pedalStatus.textContent = "Saved to the master and read back";
+  } catch (e) {
+    pedalStatus.textContent = (e as Error).message;
+  }
+  pedalBusy = false;
+  setCalButtons();
+});
+
 async function playSong(song: Song) {
   currentSong = song;
   nowError.textContent = "";
@@ -413,20 +871,41 @@ async function stopSong() {
   }
 }
 
+async function seekTo(seconds: number) {
+  if (player.state === "idle") {
+    return;
+  }
+  seconds = Math.floor(Math.min(Math.max(seconds, 0), player.length - 0.1) * 10) / 10;
+  try {
+    showPlayer(await post("/api/seek?seconds=" + Math.max(seconds, 0)));
+  } catch (e) {
+    nowError.textContent = (e as Error).message;
+  }
+}
+
+async function changeSpeed(step: number) {
+  const next = Math.round((player.speed + step) * 10) / 10;
+  try {
+    showPlayer(await post("/api/speed?value=" + next));
+  } catch (e) {
+    nowError.textContent = (e as Error).message;
+  }
+}
+
 playButton.addEventListener("click", playOrPause);
 miniPlay.addEventListener("click", playOrPause);
 stopButton.addEventListener("click", stopSong);
 miniStop.addEventListener("click", stopSong);
+slower.addEventListener("click", () => changeSpeed(-0.1));
+faster.addEventListener("click", () => changeSpeed(0.1));
+groove.addEventListener("click", (event) => {
+  const box = groove.getBoundingClientRect();
+  seekTo(((event.clientX - box.left) / box.width) * player.length);
+});
 
 function showCard(title: string, composer: string | null) {
-  let name = composer ?? "";
-  if (name.startsWith("[")) {
-    name = "";
-  }
-  name = name.split(" — ")[0];
-  const names = name === "" ? [] : name.split(" ");
-  const surname = names.pop() ?? "";
-  (card.querySelector(".card-given") as HTMLElement).textContent = names.join(" ");
+  const [given, surname] = splitName(composer);
+  (card.querySelector(".card-given") as HTMLElement).textContent = given;
   (card.querySelector(".card-surname") as HTMLElement).textContent = surname;
   (card.querySelector(".card-title") as HTMLElement).textContent = title;
   const copy = card.cloneNode(true) as HTMLElement;
@@ -435,10 +914,9 @@ function showCard(title: string, composer: string | null) {
 }
 
 function markPlayingRow() {
-  const playingId = player.state !== "idle" && currentSong ? String(currentSong.music_id) : "";
-  for (const row of songList.children) {
-    const item = row as HTMLElement;
-    item.classList.toggle("playing", item.dataset.id === playingId);
+  const playingId = player.state !== "idle" && player.music_id !== null ? String(player.music_id) : "";
+  for (const row of document.querySelectorAll<HTMLElement>(".song")) {
+    row.classList.toggle("playing", row.dataset.id === playingId);
   }
 }
 
@@ -459,12 +937,16 @@ function showPlayer(status: PlayerStatus) {
   }
   openLibrary.hidden = title !== "";
   progress.hidden = title === "";
+  progress.classList.toggle("seekable", status.state !== "idle");
 
   const fraction = status.length > 0 ? Math.min(status.position / status.length, 1) : 0;
   progressFill.style.width = fraction * 100 + "%";
   miniBar.style.width = fraction * 100 + "%";
   timePos.textContent = formatLength(status.position);
   timeLen.textContent = formatLength(status.length);
+  speedText.textContent = status.speed.toFixed(1) + "×";
+  slower.disabled = status.speed <= 0.5;
+  faster.disabled = status.speed >= 2;
 
   const playing = status.state === "playing";
   if (iconShows !== status.state) {
@@ -513,6 +995,13 @@ document.addEventListener("keydown", (event) => {
     panicked = false;
     showScreens();
     searchBox.focus();
+  } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    const step = event.key === "ArrowLeft" ? -1 : 1;
+    if (currentTab === "library" && libraryView === "composers") {
+      moveFlow(flowIndex + step);
+    } else if (currentTab === "now") {
+      seekTo(player.position + step * 5);
+    }
   }
 });
 
@@ -531,6 +1020,7 @@ async function refresh() {
     app.classList.remove("offline");
     showBoard(info);
     showPlayer(status);
+    setCalButtons();
   } catch {
     failures++;
     if (failures >= 3) {
@@ -544,6 +1034,7 @@ async function refresh() {
 }
 
 showScreens();
+showView("songs");
 buildKeyStrip(stripFirst, stripLast);
 showPlayer(player);
 search("");

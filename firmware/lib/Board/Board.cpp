@@ -3,13 +3,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+struct Command {
+  const char* word;
+  int numbers;
+};
+
+static const Command COMMANDS[] = {
+  {"HELLO", 0}, {"PING", 0}, {"ALLOFF", 0}, {"ON", 2}, {"OFF", 1}, {"PEDAL", 1},
+  {"SET", 3}, {"GET", 1}, {"SETPEDAL", 1}, {"GETPEDAL", 0}, {"SAVE", 0},
+};
+static const int NUM_COMMANDS = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
+
 static bool readNumber(const char* text, long* number, const char** after) {
-  if (text[0] != ' ' || text[1] == ' ') {
+  if (text[0] != ' ' || text[1] < '0' || text[1] > '9') {
     return false;
   }
   char* end;
   *number = strtol(text + 1, &end, 10);
-  if (end == text + 1) {
+  if (end - text - 1 > 5) {
     return false;
   }
   if (*end != ' ' && *end != '\0') {
@@ -19,9 +30,30 @@ static bool readNumber(const char* text, long* number, const char** after) {
   return true;
 }
 
-Board::Board() {
+static int numbersWanted(const char* word, int wordLength) {
+  for (int i = 0; i < NUM_COMMANDS; i++) {
+    if ((int)strlen(COMMANDS[i].word) == wordLength && strncmp(word, COMMANDS[i].word, wordLength) == 0) {
+      return COMMANDS[i].numbers;
+    }
+  }
+  return -1;
+}
+
+Board::Board(int boardNumber) {
+  number = boardNumber;
+  if (number == MASTER) {
+    first = 0;
+    last = 0;
+  } else {
+    first = LOWEST_NOTE + (number - 1) * NUM_KEYS;
+    last = first + NUM_KEYS - 1;
+    if (last > HIGHEST_NOTE) {
+      last = HIGHEST_NOTE;
+    }
+  }
   length = 0;
   tooLong = false;
+  saveWanted = false;
   reply[0] = '\0';
   now = 0;
   timer.reset(0);
@@ -33,7 +65,8 @@ void Board::update(unsigned long time) {
   for (int i = 0; i < NUM_KEYS; i++) {
     keys[i].update(now);
   }
-  if (timer.expired(now) && onCount() > 0) {
+  pedal.update(now);
+  if (timer.expired(now) && (onCount() > 0 || pedal.isDown())) {
     allOff();
   }
 }
@@ -42,13 +75,43 @@ void Board::allOff() {
   for (int i = 0; i < NUM_KEYS; i++) {
     keys[i].release();
   }
+  pedal.release();
+}
+
+void Board::useSettings(KeySettings saved) {
+  if (!saved.isValid()) {
+    return;
+  }
+  keySettings = saved;
+  for (int i = 0; i < NUM_KEYS; i++) {
+    keys[i].setPower(keySettings.strike(i), keySettings.hold(i));
+  }
+  pedal.setHold(keySettings.pedalHold());
+}
+
+KeySettings& Board::settings() {
+  return keySettings;
+}
+
+bool Board::wantsSave() {
+  bool wanted = saveWanted;
+  saveWanted = false;
+  return wanted;
+}
+
+bool Board::isMaster() {
+  return number == MASTER;
+}
+
+bool Board::hasNote(long note) {
+  return !isMaster() && note >= first && note <= last;
 }
 
 bool Board::isOn(int note) {
-  if (note < FIRST_NOTE || note > LAST_NOTE) {
+  if (!hasNote(note)) {
     return false;
   }
-  return keys[note - FIRST_NOTE].isOn();
+  return keys[note - first].isOn();
 }
 
 int Board::onCount() {
@@ -66,6 +129,22 @@ int Board::power(int channel) {
     return 0;
   }
   return keys[channel].power();
+}
+
+int Board::pedalPower() {
+  return pedal.power();
+}
+
+bool Board::pedalDown() {
+  return pedal.isDown();
+}
+
+int Board::firstNote() {
+  return first;
+}
+
+int Board::lastNote() {
+  return last;
 }
 
 const char* Board::feed(char c) {
@@ -108,54 +187,98 @@ const char* Board::receive(const char* text) {
     wordLength = rest - text;
   }
 
-  long note = 0;
-  long velocity = 0;
-  const char* after;
-
-  if (wordLength == 5 && strncmp(text, "HELLO", 5) == 0) {
-    if (*rest != '\0') {
-      snprintf(reply, sizeof(reply), "ERR bad format");
-    } else {
-      snprintf(reply, sizeof(reply), "ID SHAHMATION KEY %d %d %d", BOARD_NUMBER, FIRST_NOTE, LAST_NOTE);
+  long n[3] = {0, 0, 0};
+  int count = 0;
+  bool numbersOk = true;
+  while (*rest != '\0') {
+    if (count == 3 || !readNumber(rest, &n[count], &rest)) {
+      numbersOk = false;
+      break;
     }
-  } else if (wordLength == 4 && strncmp(text, "PING", 4) == 0) {
-    if (*rest != '\0') {
-      snprintf(reply, sizeof(reply), "ERR bad format");
-    } else {
-      snprintf(reply, sizeof(reply), "PONG");
-    }
-  } else if (wordLength == 6 && strncmp(text, "ALLOFF", 6) == 0) {
-    if (*rest != '\0') {
-      snprintf(reply, sizeof(reply), "ERR bad format");
-    } else {
-      allOff();
-      snprintf(reply, sizeof(reply), "OK");
-    }
-  } else if (wordLength == 2 && strncmp(text, "ON", 2) == 0) {
-    if (!readNumber(rest, &note, &after) || !readNumber(after, &velocity, &after) || *after != '\0') {
-      snprintf(reply, sizeof(reply), "ERR bad format");
-    } else if (note < FIRST_NOTE || note > LAST_NOTE) {
-      snprintf(reply, sizeof(reply), "ERR note out of range");
-    } else if (velocity < 1 || velocity > 127) {
-      snprintf(reply, sizeof(reply), "ERR bad velocity");
-    } else {
-      keys[note - FIRST_NOTE].strike(velocity, now);
-      snprintf(reply, sizeof(reply), "OK");
-    }
-  } else if (wordLength == 3 && strncmp(text, "OFF", 3) == 0) {
-    if (!readNumber(rest, &note, &after) || *after != '\0') {
-      snprintf(reply, sizeof(reply), "ERR bad format");
-    } else if (note < FIRST_NOTE || note > LAST_NOTE) {
-      snprintf(reply, sizeof(reply), "ERR note out of range");
-    } else {
-      keys[note - FIRST_NOTE].release();
-      snprintf(reply, sizeof(reply), "OK");
-    }
-  } else {
-    snprintf(reply, sizeof(reply), "ERR unknown command");
+    count++;
   }
+
+  int wanted = numbersWanted(text, wordLength);
+  if (wanted < 0) {
+    snprintf(reply, sizeof(reply), "ERR unknown command");
+  } else if (!numbersOk || count != wanted) {
+    snprintf(reply, sizeof(reply), "ERR bad format");
+  } else {
+    char word[12];
+    strncpy(word, text, wordLength);
+    word[wordLength] = '\0';
+    run(word, n);
+  }
+
   if (strncmp(reply, "ERR", 3) != 0) {
     timer.reset(now);
   }
   return reply;
+}
+
+void Board::run(const char* word, long* n) {
+  if (strcmp(word, "HELLO") == 0) {
+    snprintf(reply, sizeof(reply), "ID SHAHMATION %s %d %d %d", isMaster() ? "MASTER" : "KEY", number, first, last);
+  } else if (strcmp(word, "PING") == 0) {
+    snprintf(reply, sizeof(reply), "PONG");
+  } else if (strcmp(word, "ALLOFF") == 0) {
+    allOff();
+    snprintf(reply, sizeof(reply), "OK");
+  } else if (strcmp(word, "SAVE") == 0) {
+    saveWanted = true;
+    snprintf(reply, sizeof(reply), "OK");
+  } else if (strcmp(word, "ON") == 0) {
+    if (!hasNote(n[0])) {
+      snprintf(reply, sizeof(reply), "ERR note out of range");
+    } else if (n[1] < 1 || n[1] > 127) {
+      snprintf(reply, sizeof(reply), "ERR bad velocity");
+    } else {
+      keys[n[0] - first].strike(n[1], now);
+      snprintf(reply, sizeof(reply), "OK");
+    }
+  } else if (strcmp(word, "OFF") == 0) {
+    if (!hasNote(n[0])) {
+      snprintf(reply, sizeof(reply), "ERR note out of range");
+    } else {
+      keys[n[0] - first].release();
+      snprintf(reply, sizeof(reply), "OK");
+    }
+  } else if (strcmp(word, "SET") == 0) {
+    if (!hasNote(n[0])) {
+      snprintf(reply, sizeof(reply), "ERR note out of range");
+    } else if (!keySettings.set(n[0] - first, n[1], n[2])) {
+      snprintf(reply, sizeof(reply), "ERR bad setting");
+    } else {
+      keys[n[0] - first].setPower(n[1], n[2]);
+      snprintf(reply, sizeof(reply), "OK");
+    }
+  } else if (strcmp(word, "GET") == 0) {
+    if (!hasNote(n[0])) {
+      snprintf(reply, sizeof(reply), "ERR note out of range");
+    } else {
+      int key = n[0] - first;
+      snprintf(reply, sizeof(reply), "KEY %ld %d %d", n[0], keySettings.strike(key), keySettings.hold(key));
+    }
+  } else if (!isMaster()) {
+    snprintf(reply, sizeof(reply), "ERR no pedal");
+  } else if (strcmp(word, "PEDAL") == 0) {
+    if (n[0] == 1) {
+      pedal.press(now);
+      snprintf(reply, sizeof(reply), "OK");
+    } else if (n[0] == 0) {
+      pedal.release();
+      snprintf(reply, sizeof(reply), "OK");
+    } else {
+      snprintf(reply, sizeof(reply), "ERR bad format");
+    }
+  } else if (strcmp(word, "SETPEDAL") == 0) {
+    if (!keySettings.setPedalHold(n[0])) {
+      snprintf(reply, sizeof(reply), "ERR bad setting");
+    } else {
+      pedal.setHold(n[0]);
+      snprintf(reply, sizeof(reply), "OK");
+    }
+  } else if (strcmp(word, "GETPEDAL") == 0) {
+    snprintf(reply, sizeof(reply), "PEDALHOLD %d", keySettings.pedalHold());
+  }
 }

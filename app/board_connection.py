@@ -17,7 +17,8 @@ class SimPort:
     def __init__(self, name, baud, timeout=None, exclusive=False):
         SIM_SCREEN.parent.mkdir(parents=True, exist_ok=True)
         self.screen = open(SIM_SCREEN, "a")
-        self.program = subprocess.Popen([str(SIM_PROGRAM)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.screen)
+        number = name.replace("sim", "")
+        self.program = subprocess.Popen([str(SIM_PROGRAM), number], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.screen)
         self.program.stdout.readline()
 
     def write(self, data):
@@ -42,6 +43,7 @@ class BoardConnection:
             self.open_port = SimPort
         self.port = None
         self.lock = threading.Lock()
+        self.role = None
         self.board_number = None
         self.first_note = None
         self.last_note = None
@@ -49,6 +51,13 @@ class BoardConnection:
     @property
     def connected(self):
         return self.port is not None
+
+    @property
+    def is_master(self):
+        return self.role == "MASTER"
+
+    def plays(self, note):
+        return self.role == "KEY" and self.first_note <= note <= self.last_note
 
     def find_ports(self):
         names = []
@@ -61,7 +70,7 @@ class BoardConnection:
         self.disconnect()
         if port_names is None:
             if self.simulated:
-                port_names = ["simulator"]
+                port_names = ["sim1"]
             else:
                 port_names = self.find_ports()
 
@@ -78,8 +87,9 @@ class BoardConnection:
                 reply = ""
             parts = reply.split()
 
-            if len(parts) == 6 and parts[:3] == ["ID", "SHAHMATION", "KEY"] and all(p.isdigit() for p in parts[3:]):
+            if len(parts) == 6 and parts[:2] == ["ID", "SHAHMATION"] and parts[2] in ("KEY", "MASTER") and all(p.isdigit() for p in parts[3:]):
                 self.port = port
+                self.role = parts[2]
                 self.board_number = int(parts[3])
                 self.first_note = int(parts[4])
                 self.last_note = int(parts[5])
@@ -133,6 +143,11 @@ class BoardConnection:
 
     def ping(self):
         return self.send_checked("PING")
+
+    def pedal(self, down):
+        if down:
+            return self.send_checked("PEDAL 1")
+        return self.send_checked("PEDAL 0")
 
     def test_note(self, note):
         self.note_on(note, 64)

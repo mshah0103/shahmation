@@ -10,6 +10,7 @@ const unsigned long MAX_ON_MS = 10000;
 class KeyChannel {
  public:
   KeyChannel();
+  void setPower(int strikeMin, int hold);
   void strike(int velocity, unsigned long now);
   void update(unsigned long now);
   void release();
@@ -20,6 +21,8 @@ class KeyChannel {
   bool on;
   bool striking;
   int currentPower;
+  int minStrike;
+  int holdPower;
   unsigned long startTime;
 };
 

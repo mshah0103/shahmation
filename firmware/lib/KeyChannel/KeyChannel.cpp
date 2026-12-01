@@ -3,10 +3,16 @@
 KeyChannel::KeyChannel() {
   release();
   startTime = 0;
+  setPower(STRIKE_MIN, HOLD_POWER);
+}
+
+void KeyChannel::setPower(int strikeMin, int hold) {
+  minStrike = strikeMin;
+  holdPower = hold;
 }
 
 void KeyChannel::strike(int velocity, unsigned long now) {
-  currentPower = STRIKE_MIN + (velocity - 1) * (STRIKE_MAX - STRIKE_MIN) / 126;
+  currentPower = minStrike + (velocity - 1) * (STRIKE_MAX - minStrike) / 126;
   on = true;
   striking = true;
   startTime = now;
@@ -20,7 +26,7 @@ void KeyChannel::update(unsigned long now) {
     release();
   } else if (striking && now - startTime >= STRIKE_MS) {
     striking = false;
-    currentPower = HOLD_POWER;
+    currentPower = holdPower;
   }
 }
 

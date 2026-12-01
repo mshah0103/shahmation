@@ -2,6 +2,7 @@ import csv
 import hashlib
 import io
 import sqlite3
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +12,22 @@ import mido
 BATCH_SIZE = 500
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+
+MAX_TEXT = 120
+
+
+def clean_text(text):
+    text = " ".join(str(text).split())
+    return "".join(c for c in text if c.isprintable())
+
+
+def surname_key(name):
+    plain = unicodedata.normalize("NFKD", name)
+    plain = "".join(c for c in plain if c.isalpha() or c == " ").lower()
+    words = plain.split()
+    if len(words) == 0:
+        return ("", plain)
+    return (words[-1], plain)
 
 
 @dataclass
@@ -122,6 +139,54 @@ class MusicLibrary:
         if row is None:
             return None
         return MusicItem(**dict(row))
+
+    def personal(self):
+        rows = self.conn.execute(
+            "SELECT * FROM music_item WHERE source_kind = 'personal' ORDER BY title"
+        ).fetchall()
+        return [MusicItem(**dict(row)) for row in rows]
+
+    def edit(self, music_id, title, composer):
+        song = self.get(music_id)
+        if song is None:
+            raise ValueError("Couldn't find that song")
+        if song.source_kind != "personal":
+            raise ValueError("Only your own MIDI files can be edited")
+        title = clean_text(title or "")
+        composer = clean_text(composer or "")
+        if title == "":
+            raise ValueError("The title can't be empty")
+        if len(title) > MAX_TEXT or len(composer) > MAX_TEXT:
+            raise ValueError("Keep the title and composer under " + str(MAX_TEXT) + " characters")
+        if composer == "":
+            composer = None
+        with self.conn:
+            self.conn.execute(
+                "UPDATE music_item SET title = ?, composer = ? WHERE music_id = ?",
+                (title, composer, music_id),
+            )
+        return self.get(music_id)
+
+    def composers(self):
+        rows = self.conn.execute(
+            "SELECT composer, COUNT(*) AS songs FROM music_item WHERE source_kind = 'library' "
+            "AND composer IS NOT NULL AND composer NOT LIKE '[%' GROUP BY composer"
+        ).fetchall()
+        counts = {}
+        for row in rows:
+            name = row["composer"].split(" — ")[0].strip()
+            if name != "":
+                counts[name] = counts.get(name, 0) + row["songs"]
+        names = sorted(counts, key=surname_key)
+        return [{"name": name, "songs": counts[name]} for name in names]
+
+    def by_composer(self, name):
+        rows = self.conn.execute(
+            "SELECT * FROM music_item WHERE source_kind = 'library' "
+            "AND (composer = ? OR substr(composer, 1, ?) = ?) ORDER BY title",
+            (name, len(name) + 3, name + " — "),
+        ).fetchall()
+        return [MusicItem(**dict(row)) for row in rows]
 
     def file_path(self, song):
         if song.source_kind == "personal":

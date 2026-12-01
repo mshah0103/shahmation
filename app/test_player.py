@@ -32,12 +32,24 @@ class FakeBoard:
         self.sent.append("PING")
         return "PONG"
 
+    def plays(self, note):
+        return self.first_note <= note <= self.last_note
+
+    def pedal(self, down):
+        if down:
+            self.sent.append("PEDAL 1")
+        else:
+            self.sent.append("PEDAL 0")
+
 
 def write_song(path, events):
     song = mido.MidiFile()
     track = mido.MidiTrack()
     for kind, note, ticks in events:
-        track.append(mido.Message(kind, note=note, velocity=64, time=ticks))
+        if kind == "pedal":
+            track.append(mido.Message("control_change", control=64, value=note, time=ticks))
+        else:
+            track.append(mido.Message(kind, note=note, velocity=64, time=ticks))
     song.tracks.append(track)
     song.save(path)
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -146,6 +158,97 @@ class PlayerTests(unittest.TestCase):
         start = time.time()
         self.play_and_wait(events)
         self.assertLess(time.time() - start, 1.12)
+
+    def start_song(self, events, title="Song"):
+        path = self.folder / "song.mid"
+        sha = write_song(path, events)
+        self.player.play(path, sha, title)
+
+    def test_tc_p04_pedal_plays_in_order(self):
+        self.play_and_wait([
+            ("pedal", 127, 0), ("note_on", 30, 0), ("note_off", 30, 48),
+            ("pedal", 100, 0), ("pedal", 30, 10), ("pedal", 0, 10),
+        ])
+        self.assertEqual(self.board.sent, ["PEDAL 1", "ON 30 64", "OFF 30", "PEDAL 0", "ALLOFF"])
+
+    def test_pause_lets_go_of_pedal_and_resume_presses_it_again(self):
+        self.start_song([("pedal", 127, 0), ("note_on", 30, 0), ("note_off", 30, 384), ("note_on", 32, 0), ("note_off", 32, 48)])
+        time.sleep(0.1)
+        self.player.pause()
+        self.assertEqual(self.board.sent, ["PEDAL 1", "ON 30 64", "ALLOFF"])
+        self.player.resume()
+        self.player.thread.join(10)
+        self.assertEqual(self.board.sent[3], "PEDAL 1")
+        self.assertEqual(self.board.sent.count("ON 30 64"), 1)
+        self.assertEqual(self.board.sent[-1], "ALLOFF")
+
+    def test_pings_even_when_notes_never_stop(self):
+        events = []
+        for i in range(60):
+            events.append(("note_on", 30, 24))
+        self.play_and_wait(events)
+        self.assertGreaterEqual(self.board.sent.count("PING"), 2)
+
+    def test_tc_p06_double_speed(self):
+        self.assertEqual(self.player.status()["speed"], 1.0)
+        self.player.set_speed(2.0)
+        start = time.time()
+        self.play_and_wait([("note_on", 30, 0), ("note_off", 30, 960)])
+        self.assertLess(time.time() - start, 0.8)
+        self.assertGreater(time.time() - start, 0.4)
+        notes = [line for line in self.board.sent if line != "PING"]
+        self.assertEqual(notes, ["ON 30 64", "OFF 30", "ALLOFF"])
+        self.assertEqual(self.player.status()["speed"], 2.0)
+
+    def test_tc_r07_bad_speed_rejected(self):
+        for speed in [0.4, 2.1, 0, -1, float("nan"), float("inf")]:
+            with self.assertRaises(ValueError):
+                self.player.set_speed(speed)
+        self.assertEqual(self.player.speed, 1.0)
+
+    def test_tc_p06_seek_skips_ahead(self):
+        self.start_song([("note_on", 30, 0), ("note_off", 30, 480), ("note_on", 32, 0),
+                         ("note_off", 32, 480), ("note_on", 34, 0), ("note_off", 34, 48)])
+        time.sleep(0.1)
+        self.player.seek(0.9)
+        self.assertEqual(self.player.status()["position"], 0.9)
+        self.player.thread.join(10)
+        self.assertNotIn("ON 32 64", self.board.sent)
+        self.assertEqual(self.board.sent.count("ON 30 64"), 1)
+        on_34 = self.board.sent.index("ON 34 64")
+        self.assertLess(on_34, self.board.sent.index("OFF 34"))
+        self.assertEqual(self.board.sent[-1], "ALLOFF")
+
+    def test_tc_r08_seek_while_paused_stays_silent(self):
+        self.start_song([("note_on", 30, 0), ("note_off", 30, 480), ("note_on", 32, 0),
+                         ("note_off", 32, 480), ("note_on", 34, 0), ("note_off", 34, 48)])
+        time.sleep(0.1)
+        self.player.pause()
+        self.player.seek(0.9)
+        time.sleep(0.5)
+        self.assertEqual(self.player.status()["state"], "paused")
+        self.assertEqual([line for line in self.board.sent if line.startswith("ON")], ["ON 30 64"])
+        self.player.resume()
+        self.player.thread.join(10)
+        self.assertIn("ON 34 64", self.board.sent)
+        self.assertNotIn("ON 32 64", self.board.sent)
+
+    def test_seek_catches_up_the_pedal(self):
+        self.start_song([("pedal", 127, 0), ("note_on", 30, 0), ("note_off", 30, 480), ("note_on", 32, 0), ("note_off", 32, 48)])
+        time.sleep(0.05)
+        self.player.seek(0.4)
+        self.player.thread.join(10)
+        after_seek = self.board.sent[self.board.sent.index("ALLOFF") + 1:]
+        self.assertEqual(after_seek, ["PEDAL 1", "OFF 30", "ON 32 64", "OFF 32", "ALLOFF"])
+
+    def test_tc_r07_bad_seek_rejected(self):
+        with self.assertRaises(ValueError):
+            self.player.seek(1)
+        self.start_song([("note_on", 30, 0), ("note_off", 30, 960)])
+        for seconds in [-1, 5, float("nan")]:
+            with self.assertRaises(ValueError):
+                self.player.seek(seconds)
+        self.assertEqual(self.player.status()["state"], "playing")
 
 
 if __name__ == "__main__":

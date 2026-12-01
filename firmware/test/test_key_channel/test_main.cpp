@@ -58,6 +58,17 @@ void test_restrike_while_holding() {
   TEST_ASSERT_EQUAL(255, key.power());
 }
 
+void test_tc_m03_set_power() {
+  KeyChannel key;
+  key.setPower(120, 30);
+  key.strike(1, 0);
+  TEST_ASSERT_EQUAL(120, key.power());
+  key.strike(127, 0);
+  TEST_ASSERT_EQUAL(255, key.power());
+  key.update(STRIKE_MS);
+  TEST_ASSERT_EQUAL(30, key.power());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_starts_off);
@@ -66,5 +77,6 @@ int main() {
   RUN_TEST(test_release_turns_off);
   RUN_TEST(test_tc_r06_max_on_time);
   RUN_TEST(test_restrike_while_holding);
+  RUN_TEST(test_tc_m03_set_power);
   return UNITY_END();
 }
