@@ -1,3 +1,5 @@
+// all test code was created with the help of tools
+
 #include <unity.h>
 #include "SafetyTimer.h"
 
@@ -11,6 +13,7 @@ void test_expires_after_timeout() {
   TEST_ASSERT_TRUE(timer.expired(500 + TIMEOUT_MS));
 }
 
+// checks that a new message gives the board the full wait again
 void test_reset_starts_over() {
   SafetyTimer timer;
   timer.reset(0);

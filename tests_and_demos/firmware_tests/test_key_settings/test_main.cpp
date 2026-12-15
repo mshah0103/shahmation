@@ -1,3 +1,5 @@
+// all test code was created with the help of tools
+
 #include <unity.h>
 #include <string.h>
 #include "KeySettings.h"
@@ -33,6 +35,7 @@ void test_pedal_hold_checks_values() {
   TEST_ASSERT_EQUAL(MIN_PEDAL_HOLD, settings.pedalHold());
 }
 
+// checks that an empty board wont load blank settings
 void test_blank_memory_is_not_valid() {
   KeySettings settings;
   memset((void*)&settings, 0xFF, sizeof(settings));

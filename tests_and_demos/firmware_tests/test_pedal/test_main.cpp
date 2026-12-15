@@ -1,3 +1,5 @@
+// all test code was created with the help of tools
+
 #include <unity.h>
 #include "Pedal.h"
 
@@ -21,6 +23,7 @@ void test_press_then_hold() {
   TEST_ASSERT_EQUAL(PEDAL_HOLD_POWER, pedal.power());
 }
 
+// checks that pressing twice doesnt start the pedal over
 void test_press_again_while_down_does_nothing() {
   Pedal pedal;
   pedal.press(0);

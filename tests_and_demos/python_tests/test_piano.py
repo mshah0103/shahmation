@@ -1,3 +1,10 @@
+# all test code was created with the help of tools
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "app"))
+
 import unittest
 
 from board_connection import SIM_PROGRAM, SIM_SCREEN
@@ -7,6 +14,7 @@ from piano import Piano
 
 class PianoTests(unittest.TestCase):
 
+    # sets up fake ports for the boards
     def setUp(self):
         self.ports = {}
 
@@ -19,6 +27,7 @@ class PianoTests(unittest.TestCase):
 
         self.piano = Piano(open_port=open_port)
 
+    # skips the hello message so we can check what happened next
     def sent(self, name):
         return self.ports[name].lines[1:]
 
@@ -47,6 +56,7 @@ class PianoTests(unittest.TestCase):
         self.assertTrue(self.ports["copy1"].closed)
         self.assertFalse(self.piano.connected)
 
+    # checks which board actually got each note
     def test_tc_r06_notes_go_to_the_right_board(self):
         self.piano.connect(["board1", "board2", "board6"])
         self.piano.note_on(30, 64)
@@ -120,12 +130,14 @@ class PianoTests(unittest.TestCase):
 @unittest.skipUnless(SIM_PROGRAM.exists(), "simulator not built")
 class SimulatedPianoTests(unittest.TestCase):
 
+    # creates a piano that uses the simulator
     def setUp(self):
         self.piano = Piano(simulated=True)
 
     def tearDown(self):
         self.piano.disconnect()
 
+    # runs the keys and pedal together on the simulator
     def test_whole_piano_and_pedal(self):
         self.piano.connect()
         info = self.piano.info()

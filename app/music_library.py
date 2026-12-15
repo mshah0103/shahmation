@@ -1,3 +1,4 @@
+
 import csv
 import hashlib
 import io
@@ -16,11 +17,13 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_TEXT = 120
 
 
+# cleans up extra spaces and removes characters you cant print
 def clean_text(text):
     text = " ".join(str(text).split())
     return "".join(c for c in text if c.isprintable())
 
 
+# ignores accents when sorting by last name
 def surname_key(name):
     plain = unicodedata.normalize("NFKD", name)
     plain = "".join(c for c in plain if c.isalpha() or c == " ").lower()
@@ -44,6 +47,7 @@ class MusicItem:
 
 class MusicLibrary:
 
+    # opens the database and creates the song table if needed
     def __init__(self, db_path, library_folder, personal_folder):
         self.library_folder = Path(library_folder)
         self.personal_folder = Path(personal_folder)
@@ -78,6 +82,9 @@ class MusicLibrary:
             print("Warning: couldn't find", csv_path, "so the library is empty")
             return 0
 
+        # clears songs with no length so they get checked again
+        with self.conn:
+            self.conn.execute("DELETE FROM music_item WHERE source_kind = 'library' AND duration_seconds IS NULL")
         rows = self.conn.execute(
             "SELECT relative_path FROM music_item WHERE source_kind = 'library'"
         ).fetchall()
@@ -85,6 +92,7 @@ class MusicLibrary:
 
         added = 0
         with self.conn, open(csv_path, newline="", encoding="utf-8-sig") as file:
+            # loops through each song in the csv
             for row in csv.DictReader(file):
                 path = row["library_path"]
                 if path in already_have:
@@ -101,7 +109,8 @@ class MusicLibrary:
                 try:
                     length = mido.MidiFile(full_path).length
                 except Exception:
-                    length = None
+                    print("Warning: invalid MIDI file, skipping", path)
+                    continue
 
                 self.conn.execute(
                     "INSERT INTO music_item (source_kind, relative_path, title, composer, "
@@ -110,11 +119,13 @@ class MusicLibrary:
                      datetime.now().isoformat(timespec="seconds")),
                 )
                 added += 1
+                # saves the songs in batches as they load
                 if added % BATCH_SIZE == 0:
                     self.conn.commit()
                     print("Loaded", added, "songs so far...")
         return added
 
+    # looks for the search text anywhere in the title or composer
     def make_where(self, text):
         text = text.strip()
         if text == "":
@@ -130,6 +141,7 @@ class MusicLibrary:
         ).fetchall()
         return [MusicItem(**dict(row)) for row in rows]
 
+    # counts all the matches even if the page only shows the first 200
     def count(self, text):
         where, params = self.make_where(text)
         return self.conn.execute("SELECT COUNT(*) FROM music_item" + where, params).fetchone()[0]
@@ -150,6 +162,7 @@ class MusicLibrary:
         song = self.get(music_id)
         if song is None:
             raise ValueError("Couldn't find that song")
+        # only lets you rename songs you uploaded
         if song.source_kind != "personal":
             raise ValueError("Only your own MIDI files can be edited")
         title = clean_text(title or "")
@@ -173,13 +186,16 @@ class MusicLibrary:
             "AND composer IS NOT NULL AND composer NOT LIKE '[%' GROUP BY composer"
         ).fetchall()
         counts = {}
+        # adds up the songs for each composer
         for row in rows:
+            # groups songs under the name before the dash
             name = row["composer"].split(" — ")[0].strip()
             if name != "":
                 counts[name] = counts.get(name, 0) + row["songs"]
         names = sorted(counts, key=surname_key)
         return [{"name": name, "songs": counts[name]} for name in names]
 
+    # includes songs with an arranger after the composers name
     def by_composer(self, name):
         rows = self.conn.execute(
             "SELECT * FROM music_item WHERE source_kind = 'library' "
@@ -188,11 +204,13 @@ class MusicLibrary:
         ).fetchall()
         return [MusicItem(**dict(row)) for row in rows]
 
+    # picks the right folder for library songs and uploads
     def file_path(self, song):
         if song.source_kind == "personal":
             return self.personal_folder / song.relative_path
         return self.library_folder / song.relative_path
 
+    # checks the file before adding it to your songs
     def add(self, name, data):
         name = Path(name).name.strip()
         if Path(name).suffix.lower() not in (".mid", ".midi"):
@@ -209,6 +227,7 @@ class MusicLibrary:
         try:
             song = mido.MidiFile(file=io.BytesIO(data))
             length = song.length
+            # checks that the song actually plays a note
             has_notes = any(m.type == "note_on" and m.velocity > 0 for m in song)
         except Exception:
             raise ValueError("The file isn't a valid MIDI file")
@@ -222,6 +241,7 @@ class MusicLibrary:
         ).fetchone()
         if row:
             raise ValueError("You already have a song with that file name")
+        # catches duplicate files even if the names are different
         row = self.conn.execute(
             "SELECT title FROM music_item WHERE sha256 = ?", (sha256,)
         ).fetchone()
@@ -241,6 +261,7 @@ class MusicLibrary:
                 )
                 path.write_bytes(data)
         except Exception:
+            # cleans up the file if the save failed
             if path.exists():
                 path.unlink()
             raise

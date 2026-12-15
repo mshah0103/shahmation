@@ -1,3 +1,4 @@
+
 import os
 import sqlite3
 from pathlib import Path
@@ -16,9 +17,12 @@ STATIC = Path(__file__).parent / "static"
 ROOT = Path(__file__).parent.parent
 MIDI_FOLDER = ROOT / "ShahMation Midi Library"
 
+# adds any new songs from the library when the app starts
 library = MusicLibrary(ROOT / "data" / "music.db", MIDI_FOLDER, ROOT / "data" / "personal")
 print("Added", library.load_index(MIDI_FOLDER / "LIBRARY_INDEX.csv"), "songs")
 
+# all simulator code was created with the help of tools
+# uses the simulator when SHAHMATION_SIM is set to 1
 simulated = os.environ.get("SHAHMATION_SIM") == "1"
 piano = Piano(simulated=simulated)
 if simulated:
@@ -27,6 +31,7 @@ player = Player(piano)
 key_setup = KeySetup(piano, ROOT / "data" / "key_settings")
 
 
+# picks out the song details the page needs
 def song_json(song):
     return {
         "music_id": song.music_id,
@@ -38,15 +43,18 @@ def song_json(song):
 
 def songs_json(found):
     song_list = []
+    # loops through each song and adds it to the list
     for song in found:
         song_list.append(song_json(song))
     return song_list
 
 
+# sends the error message back to the page
 def error(message, status=400):
     return JSONResponse({"error": message}, status_code=status)
 
 
+# reads a whole number from the url
 def read_int(request, name):
     try:
         return int(request.query_params.get(name, ""))
@@ -54,6 +62,7 @@ def read_int(request, name):
         raise ValueError("Type a whole number for " + name)
 
 
+# allows decimals for the song position and speed
 def read_float(request, name):
     try:
         return float(request.query_params.get(name, ""))
@@ -65,6 +74,7 @@ async def home(request):
     return FileResponse(STATIC / "index.html")
 
 
+# gets the matching songs and the full count
 async def songs(request):
     text = request.query_params.get("q", "")
     try:
@@ -75,6 +85,7 @@ async def songs(request):
     return JSONResponse({"total": total, "songs": songs_json(found)})
 
 
+# gets just the songs you uploaded
 async def personal_songs(request):
     try:
         return JSONResponse({"songs": songs_json(library.personal())})
@@ -84,6 +95,7 @@ async def personal_songs(request):
 
 async def upload(request):
     name = request.query_params.get("name", "")
+    # checks the upload size before reading the file
     if int(request.headers.get("content-length", 0)) > MAX_UPLOAD_BYTES:
         return error("That file is too big (2 MB max)")
     data = await request.body()
@@ -113,11 +125,13 @@ async def edit_song(request):
         return error(str(e))
     except sqlite3.Error:
         return error("Couldn't save the changes", 503)
+    # updates the player too if you renamed the current song
     if player.music_id == music_id:
         player.title = song.title
     return JSONResponse(song_json(song))
 
 
+# gets the names and song counts for the composer cards
 async def composers(request):
     try:
         return JSONResponse({"composers": library.composers()})
@@ -137,15 +151,22 @@ def board_status(request):
     return JSONResponse(piano.info())
 
 
+# stops the player before looking for boards again
 def board_connect(request):
-    player.stop()
+    global key_setup
     try:
-        piano.connect()
+        with player.controls:
+            player.stop()
+            key_setup = KeySetup(piano, ROOT / "data" / "key_settings")
+            piano.connect()
+    except ValueError as e:
+        return error(str(e), 503)
     except ConnectionError as e:
         return error(str(e), 503)
     return JSONResponse(piano.info())
 
 
+# only lets you test settings when the piano is connected and idle
 def ready_for_setup():
     if not piano.connected:
         raise ValueError("Connect the boards first")
@@ -153,6 +174,7 @@ def ready_for_setup():
         raise ValueError("Stop the song first")
 
 
+# plays one key from the keys screen
 def board_test(request):
     try:
         note = read_int(request, "note")
@@ -166,11 +188,19 @@ def board_test(request):
 
 
 def panic(request):
-    player.stop()
-    piano.panic()
-    return JSONResponse(piano.info())
+    global key_setup
+    with player.controls:
+        try:
+            player.stop()
+        except ValueError:
+            pass
+        # tries to shut everything off even if the song didnt stop
+        confirmed = piano.panic()
+        key_setup = KeySetup(piano, ROOT / "data" / "key_settings")
+        return JSONResponse({**piano.info(), "confirmed": confirmed})
 
 
+# gets the current strike and hold for the selected key
 def key_settings(request):
     try:
         note = read_int(request, "note")
@@ -184,6 +214,7 @@ def key_settings(request):
     return JSONResponse({"note": note, "board": board.board_number, "strike": strike, "hold": hold})
 
 
+# tries the values from the two key sliders
 def key_test(request):
     try:
         note = read_int(request, "note")
@@ -198,6 +229,7 @@ def key_test(request):
     return JSONResponse({"tested": note})
 
 
+# saves the board that controls this key
 def key_save(request):
     try:
         note = read_int(request, "note")
@@ -210,6 +242,7 @@ def key_save(request):
     return JSONResponse({"saved": piano.board_for(note).board_number, "file": name})
 
 
+# gets the current hold power for the pedal
 def pedal_settings(request):
     try:
         ready_for_setup()
@@ -244,10 +277,12 @@ def pedal_save(request):
     return JSONResponse({"saved": 0, "file": name})
 
 
+# tells the page whats playing and how far along it is
 def player_status(request):
     return JSONResponse(player.status())
 
 
+# finds the song by id and starts playing its midi file
 async def play(request):
     try:
         song = library.get(read_int(request, "music_id"))
@@ -279,7 +314,10 @@ def resume(request):
 
 
 def stop(request):
-    player.stop()
+    try:
+        player.stop()
+    except ValueError as e:
+        return error(str(e), 503)
     return JSONResponse(player.status())
 
 
@@ -299,6 +337,7 @@ def speed(request):
     return JSONResponse(player.status())
 
 
+# matches each url to the function that handles it
 app = Starlette(routes=[
     Route("/", home),
     Route("/api/songs", songs),

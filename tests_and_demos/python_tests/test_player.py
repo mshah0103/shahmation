@@ -1,3 +1,10 @@
+# all test code was created with the help of tools
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "app"))
+
 import hashlib
 import tempfile
 import time
@@ -9,6 +16,7 @@ import mido
 from player import Player
 
 
+# records what the player sends instead of moving real keys
 class FakeBoard:
     def __init__(self):
         self.connected = True
@@ -42,6 +50,7 @@ class FakeBoard:
             self.sent.append("PEDAL 0")
 
 
+# makes a midi file from the notes and pedal changes in the test
 def write_song(path, events):
     song = mido.MidiFile()
     track = mido.MidiTrack()
@@ -57,6 +66,7 @@ def write_song(path, events):
 
 class PlayerTests(unittest.TestCase):
 
+    # creates a player that sends notes to a fake board
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
@@ -67,6 +77,7 @@ class PlayerTests(unittest.TestCase):
         self.player.stop()
         self.temp.cleanup()
 
+    # plays the test song and waits for it to finish
     def play_and_wait(self, events):
         path = self.folder / "song.mid"
         sha = write_song(path, events)
@@ -148,6 +159,7 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(status["error"], "Lost the board")
 
     def test_slow_board_doesnt_make_song_late(self):
+        # adds a small delay to every note to see if the delays add up
         def slow_note_on(note, velocity):
             time.sleep(0.005)
             self.board.sent.append("ON " + str(note) + " " + str(velocity))
@@ -159,6 +171,7 @@ class PlayerTests(unittest.TestCase):
         self.play_and_wait(events)
         self.assertLess(time.time() - start, 1.12)
 
+    # starts a song so the test can use the controls while it plays
     def start_song(self, events, title="Song"):
         path = self.folder / "song.mid"
         sha = write_song(path, events)
@@ -233,6 +246,7 @@ class PlayerTests(unittest.TestCase):
         self.assertIn("ON 34 64", self.board.sent)
         self.assertNotIn("ON 32 64", self.board.sent)
 
+    # checks if jumping into a held pedal puts it back down
     def test_seek_catches_up_the_pedal(self):
         self.start_song([("pedal", 127, 0), ("note_on", 30, 0), ("note_off", 30, 480), ("note_on", 32, 0), ("note_off", 32, 48)])
         time.sleep(0.05)

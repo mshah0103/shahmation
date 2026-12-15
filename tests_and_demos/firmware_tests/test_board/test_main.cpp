@@ -1,3 +1,5 @@
+// all test code was created with the help of tools
+
 #include <unity.h>
 #include <string.h>
 #include <Board.h>
@@ -5,6 +7,7 @@
 void setUp() {}
 void tearDown() {}
 
+// feeds in the command one character at a time and keeps the last reply
 const char* send(Board& b, const char* text) {
   const char* last = nullptr;
   for (int i = 0; text[i] != '\0'; i++) {
@@ -49,6 +52,7 @@ void test_alloff() {
   TEST_ASSERT_EQUAL_INT(0, b.onCount());
 }
 
+// checks the error message for a bad command
 void check_rejected(const char* text, const char* expected) {
   Board b;
   TEST_ASSERT_EQUAL_STRING(expected, send(b, text));
@@ -76,6 +80,7 @@ void test_crlf_and_junk() {
   TEST_ASSERT_EQUAL_STRING("PONG", send(b, "PING\n"));
 }
 
+// checks that a long command doesnt mess up the next one
 void test_long_line_recovers() {
   Board b;
   int replies = 0;
@@ -134,6 +139,7 @@ void test_ping_keeps_notes_on() {
   TEST_ASSERT_TRUE(b.isOn(30));
 }
 
+// makes sure bad commands cant keep a key pressed
 void test_tc_r16_bad_commands_dont_reset_timer() {
   Board b;
   b.update(0);
@@ -233,6 +239,7 @@ void test_pedal_hold_setting() {
   TEST_ASSERT_EQUAL_INT(100, m.pedalPower());
 }
 
+// checks that one save command only triggers one write
 void test_tc_m04_save_asks_once() {
   Board b;
   TEST_ASSERT_FALSE(b.wantsSave());

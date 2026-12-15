@@ -1,3 +1,4 @@
+
 #include "SafetyTimer.h"
 
 SafetyTimer::SafetyTimer() {
@@ -9,5 +10,6 @@ void SafetyTimer::reset(unsigned long now) {
 }
 
 bool SafetyTimer::expired(unsigned long now) {
+  // subtracts the times so it still works when the clock wraps around
   return now - lastMessage >= TIMEOUT_MS;
 }

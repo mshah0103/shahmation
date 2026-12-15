@@ -1,7 +1,9 @@
+
 import serial
 
 from board_connection import BoardConnection
 
+# all simulator code was created with the help of tools
 SIM_BOARDS = 7
 
 
@@ -13,6 +15,7 @@ class Piano:
         self.boards = []
 
     @property
+    # checks that every board found is still connected
     def connected(self):
         if len(self.boards) == 0:
             return False
@@ -21,6 +24,7 @@ class Piano:
                 return False
         return True
 
+    # uses numbered ports when running the simulator
     def port_names(self):
         if self.simulated:
             return ["sim" + str(number) for number in range(SIM_BOARDS)]
@@ -32,12 +36,14 @@ class Piano:
             port_names = self.port_names()
 
         found = []
+        # tries to connect to each port
         for name in port_names:
             board = BoardConnection(self.open_port, self.simulated)
             try:
                 board.connect([name])
             except ConnectionError:
                 continue
+            # disconnects everything if two boards have the same number
             if board.board_number in [b.board_number for b in found]:
                 for b in found + [board]:
                     b.disconnect()
@@ -46,7 +52,7 @@ class Piano:
 
         if len(found) == 0:
             if self.simulated:
-                raise ConnectionError("Simulator isn't built, run firmware/demo/build_sim.sh")
+                raise ConnectionError("Simulator isn't built, run tests_and_demos/firmware_demo/build_sim.sh")
             raise ConnectionError("No ShahMation board found")
         found.sort(key=lambda b: b.board_number)
         self.boards = found
@@ -56,6 +62,7 @@ class Piano:
             board.disconnect()
         self.boards = []
 
+    # finds the board that controls the pedal
     def master(self):
         for board in self.boards:
             if board.is_master and board.connected:
@@ -63,6 +70,7 @@ class Piano:
         return None
 
     def board_for(self, note):
+        # checks which board plays this note
         for board in self.boards:
             if board.connected and board.plays(note):
                 return board
@@ -88,10 +96,12 @@ class Piano:
         if board is not None:
             board.pedal(down)
 
+    # lets each board know the app is still running
     def ping(self):
         for board in self.boards:
             board.ping()
 
+    # still tries the other boards if one fails
     def all_off(self):
         for board in self.boards:
             if board.connected:
@@ -106,15 +116,21 @@ class Piano:
             raise ValueError("No board plays note " + str(note))
         board.test_note(note)
 
+    # checks if every board confirmed it turned everything off
     def panic(self):
+        confirmed = bool(self.boards)
         for board in self.boards:
-            board.panic()
+            if not board.panic():
+                confirmed = False
         self.boards = []
+        return confirmed
 
+    # puts the board details together for the page
     def info(self):
         boards = []
         first = None
         last = None
+        # gets the info for each board
         for board in self.boards:
             boards.append({
                 "board_number": board.board_number,
@@ -122,6 +138,7 @@ class Piano:
                 "first_note": board.first_note,
                 "last_note": board.last_note,
             })
+            # leaves the pedal board out of the key range
             if not board.is_master:
                 if first is None or board.first_note < first:
                     first = board.first_note

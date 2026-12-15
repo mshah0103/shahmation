@@ -1,3 +1,4 @@
+
 #ifndef SAFETY_TIMER_H
 #define SAFETY_TIMER_H
 

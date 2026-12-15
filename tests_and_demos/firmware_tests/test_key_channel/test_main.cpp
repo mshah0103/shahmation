@@ -1,3 +1,5 @@
+// all test code was created with the help of tools
+
 #include <unity.h>
 #include "KeyChannel.h"
 
@@ -10,6 +12,7 @@ void test_starts_off() {
   TEST_ASSERT_EQUAL(0, key.power());
 }
 
+// checks how hard the key hits at different velocities
 void test_strike_power_follows_velocity() {
   KeyChannel key;
   key.strike(127, 0);
@@ -39,6 +42,7 @@ void test_release_turns_off() {
   TEST_ASSERT_EQUAL(0, key.power());
 }
 
+// checks that a held key eventually lets go on its own
 void test_tc_r06_max_on_time() {
   KeyChannel key;
   key.strike(100, 0);

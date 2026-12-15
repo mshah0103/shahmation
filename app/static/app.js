@@ -108,6 +108,9 @@
       var currentTab = "library";
       var libraryView = "songs";
       var panicked = false;
+      var panicCount = 0;
+      var keyTested = false;
+      var pedalTested = false;
       var currentSong = null;
       var player = { state: "idle", music_id: null, title: null, position: 0, length: 0, speed: 1, error: null };
       var board = { connected: false, simulated: false, boards: [], first_note: null, last_note: null, pedal: false };
@@ -128,6 +131,9 @@
       var swiped = false;
       async function post(url, body) {
         const options = { method: "POST" };
+        if (url === "/api/panic") {
+          options.signal = AbortSignal.timeout(12e3);
+        }
         if (body) {
           options.headers = { "Content-Type": "application/json" };
           options.body = JSON.stringify(body);
@@ -187,7 +193,7 @@
           link.classList.toggle("active", link.dataset.tab === tab);
         }
         showMini();
-        if (changed && tab === "voicing") {
+        if (!panicked && changed && tab === "voicing") {
           loadVoicing();
         }
       }
@@ -196,8 +202,11 @@
       }
       window.addEventListener("hashchange", showScreens);
       for (const link of navLinks) {
-        link.addEventListener("click", () => {
-          panicked = false;
+        link.addEventListener("click", (event) => {
+          if (panicked) {
+            event.preventDefault();
+            return;
+          }
           showScreens();
         });
       }
@@ -486,6 +495,10 @@
       function showBoard(info) {
         const justConnected = info.connected && !board.connected;
         board = info;
+        if (!info.connected) {
+          keyTested = false;
+          pedalTested = false;
+        }
         app.classList.toggle("connected", info.connected);
         for (const dot of [headerDot, boardDot]) {
           dot.classList.toggle("ok", info.connected);
@@ -536,6 +549,9 @@
         }
       }
       async function connect() {
+        const before = panicCount;
+        keyTested = false;
+        pedalTested = false;
         boardMessage = "";
         statusText.textContent = "Connecting\u2026";
         boardState.textContent = "Connecting\u2026";
@@ -543,11 +559,19 @@
           button.disabled = true;
         }
         try {
-          showBoard(await post("/api/board/connect"));
+          const info = await post("/api/board/connect");
+          if (before !== panicCount) {
+            return;
+          }
+          showBoard(info);
           panicNote.textContent = "";
           panicked = false;
+          document.querySelector("nav").inert = false;
           showScreens();
         } catch (e) {
+          if (before !== panicCount) {
+            return;
+          }
           boardMessage = e.message;
           showBoard({ ...board, connected: false });
           panicNote.textContent = boardMessage;
@@ -557,15 +581,38 @@
         }
       }
       async function panic() {
+        if (panicButton.disabled) {
+          return;
+        }
+        panicCount++;
         panicked = true;
+        keyTested = false;
+        pedalTested = false;
+        document.querySelector("nav").inert = true;
+        panicButton.disabled = true;
+        connectButton.disabled = true;
+        reconnectButton.disabled = true;
+        const title = el("panicTitle");
+        title.textContent = "Stopping\u2026";
+        panicNote.textContent = "";
         showScreens();
         panicPill.classList.add("pending");
-        boardMessage = "Panic: all outputs off";
         try {
-          showBoard(await post("/api/panic"));
+          const info = await post("/api/panic");
+          boardMessage = info.confirmed ? "All outputs off" : "Shutdown unconfirmed";
+          title.textContent = boardMessage;
+          if (!info.confirmed) {
+            panicNote.textContent = "No confirmation from one or more boards.";
+          }
+          showBoard(info);
         } catch {
-          statusText.textContent = "Couldn't reach the server";
+          title.textContent = "Shutdown unconfirmed";
+          panicNote.textContent = "Couldn't reach the server. Try Panic again.";
         }
+        panicButton.disabled = false;
+        connectButton.disabled = false;
+        boardConnect.disabled = false;
+        reconnectButton.disabled = false;
         panicPill.classList.remove("pending");
       }
       connectButton.addEventListener("click", connect);
@@ -614,14 +661,27 @@
         pedalValue.textContent = pedalSlider.value;
       }
       for (const slider of [strikeSlider, holdSlider, pedalSlider]) {
-        slider.addEventListener("input", showSliders);
+        slider.addEventListener("input", () => {
+          if (slider === pedalSlider) {
+            pedalTested = false;
+            pedalStatus.textContent = "Test before saving";
+          } else {
+            keyTested = false;
+            calStatus.textContent = "Test before saving";
+          }
+          showSliders();
+          setCalButtons();
+        });
       }
       function setCalButtons() {
         const ready = board.connected && board.first_note !== null;
+        strikeSlider.disabled = holdSlider.disabled = calBusy;
+        calDown.disabled = calUp.disabled = calBusy;
+        pedalSlider.disabled = pedalBusy;
         calTest.disabled = !ready || calBusy;
-        calSave.disabled = !ready || calBusy;
+        calSave.disabled = !ready || calBusy || !keyTested;
         pedalTest.disabled = !board.pedal || pedalBusy;
-        pedalSave.disabled = !board.pedal || pedalBusy;
+        pedalSave.disabled = !board.connected || !board.pedal || pedalBusy || !pedalTested;
       }
       function loadVoicing() {
         pickCalNote(calNote);
@@ -630,6 +690,7 @@
       async function pickCalNote(note) {
         const first = board.first_note ?? 21;
         const last = board.last_note ?? 108;
+        keyTested = false;
         calNote = Math.min(Math.max(note, first), last);
         calNumber.textContent = String(calNote);
         calName.textContent = noteName(calNote);
@@ -658,6 +719,7 @@
         }
       }
       async function loadPedal() {
+        pedalTested = false;
         setCalButtons();
         if (!board.pedal) {
           pedalStatus.textContent = "Pedal board not connected";
@@ -676,11 +738,13 @@
       calUp.addEventListener("click", () => pickCalNote(calNote + 1));
       calTest.addEventListener("click", async () => {
         const name = calNote + " \xB7 " + noteName(calNote);
+        keyTested = false;
         calBusy = true;
         setCalButtons();
         calStatus.textContent = "Testing note " + name + "\u2026";
         try {
           await post("/api/key/test?note=" + calNote + "&strike=" + strikeSlider.value + "&hold=" + holdSlider.value);
+          keyTested = !panicked;
           calStatus.textContent = "Tested note " + name + ", not saved yet";
         } catch (e) {
           calStatus.textContent = e.message;
@@ -690,6 +754,7 @@
         setCalButtons();
       });
       calSave.addEventListener("click", async () => {
+        keyTested = false;
         calBusy = true;
         setCalButtons();
         calStatus.textContent = "Saving\u2026";
@@ -703,11 +768,13 @@
         setCalButtons();
       });
       pedalTest.addEventListener("click", async () => {
+        pedalTested = false;
         pedalBusy = true;
         setCalButtons();
         pedalStatus.textContent = "Testing the pedal\u2026";
         try {
           await post("/api/pedal/test?hold=" + pedalSlider.value);
+          pedalTested = !panicked;
           pedalStatus.textContent = "Tested hold " + pedalSlider.value + ", not saved yet";
         } catch (e) {
           pedalStatus.textContent = e.message;
@@ -717,6 +784,7 @@
         setCalButtons();
       });
       pedalSave.addEventListener("click", async () => {
+        pedalTested = false;
         pedalBusy = true;
         setCalButtons();
         pedalStatus.textContent = "Saving\u2026";
@@ -855,7 +923,7 @@
           panic();
           return;
         }
-        if (event.metaKey || event.ctrlKey || event.altKey) {
+        if (panicked || event.metaKey || event.ctrlKey || event.altKey) {
           return;
         }
         const target = event.target;
@@ -870,7 +938,6 @@
         } else if (event.key === "/") {
           event.preventDefault();
           location.hash = "library";
-          panicked = false;
           showScreens();
           searchBox.focus();
         } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {

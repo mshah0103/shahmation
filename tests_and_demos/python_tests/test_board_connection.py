@@ -1,3 +1,10 @@
+# all test code was created with the help of tools
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "app"))
+
 import unittest
 from unittest import mock
 
@@ -5,6 +12,7 @@ import board_connection
 from board_connection import BoardConnection, SIM_PROGRAM, SIM_SCREEN
 
 
+# pretends to be a board and keeps the commands it gets
 class FakePort:
     def __init__(self, name, baud, timeout=None, exclusive=False):
         self.name = name
@@ -38,10 +46,12 @@ class FakePort:
 
 class BoardConnectionTests(unittest.TestCase):
 
+    # sets up fake ports for each test
     def setUp(self):
         self.ports = []
         self.wrong_names = []
 
+        # lets the test pick which ports answer like a real board
         def open_port(name, baud, timeout=None, exclusive=False):
             port = FakePort(name, baud, timeout, exclusive)
             if name in self.wrong_names:
@@ -161,8 +171,10 @@ class BoardConnectionTests(unittest.TestCase):
 
 
 @unittest.skipUnless(SIM_PROGRAM.exists(), "simulator not built")
+# runs these tests against the simulator
 class SimulatedBoardTests(unittest.TestCase):
 
+    # creates a board that uses the simulator
     def setUp(self):
         self.board = BoardConnection(simulated=True)
 

@@ -1,3 +1,10 @@
+# all test code was created with the help of tools
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "app"))
+
 import io
 import sqlite3
 import tempfile
@@ -10,6 +17,7 @@ import music_library
 from music_library import MusicLibrary, MAX_UPLOAD_BYTES
 
 
+# writes a short midi file for the library tests
 def make_midi(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     song = mido.MidiFile()
@@ -20,6 +28,7 @@ def make_midi(path):
     song.save(path)
 
 
+# makes the file data an upload would send
 def midi_bytes(note=60):
     song = mido.MidiFile()
     track = mido.MidiTrack()
@@ -33,6 +42,7 @@ def midi_bytes(note=60):
 
 class MusicLibraryTests(unittest.TestCase):
 
+    # makes a temporary music library for each test
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         folder = Path(self.temp.name)
@@ -68,12 +78,12 @@ class MusicLibraryTests(unittest.TestCase):
         ).fetchone()
 
     def test_tc_r10_data_survives_reopen(self):
-        self.assertEqual(self.library.load_index(self.csv_path), 4)
+        self.assertEqual(self.library.load_index(self.csv_path), 3)
         self.library.close()
 
         self.library = MusicLibrary(self.db_path, self.lib_folder, self.personal)
         count = self.library.conn.execute("SELECT COUNT(*) FROM music_item").fetchone()[0]
-        self.assertEqual(count, 4)
+        self.assertEqual(count, 3)
 
         tables = self.library.conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
@@ -81,18 +91,17 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertEqual([t[0] for t in tables], ["music_item"])
 
     def test_tc_r03_no_duplicates(self):
-        self.assertEqual(self.library.load_index(self.csv_path), 4)
+        self.assertEqual(self.library.load_index(self.csv_path), 3)
         self.assertEqual(self.library.load_index(self.csv_path), 0)
 
     def test_missing_file_skipped(self):
         self.library.load_index(self.csv_path)
         self.assertIsNone(self.get_row("A-D/Gone/Missing.mid"))
 
-    def test_bad_midi_gets_null_length(self):
+    def test_bad_midi_is_skipped(self):
         self.library.load_index(self.csv_path)
         broken = self.get_row("A-D/Bad/Broken.mid")
-        self.assertIsNone(broken["duration_seconds"])
-        self.assertEqual(len(broken["sha256"]), 64)
+        self.assertIsNone(broken)
 
         debussy = self.get_row("A-D/Claude Debussy/Clair de Lune.mid")
         self.assertGreater(debussy["duration_seconds"], 0)
@@ -100,6 +109,7 @@ class MusicLibraryTests(unittest.TestCase):
     def test_missing_csv_returns_zero(self):
         self.assertEqual(self.library.load_index("nope.csv"), 0)
 
+    # checks what stays in the database if loading stops halfway
     def test_interrupted_load_keeps_finished_batches(self):
         (self.lib_folder / "A-D/Gone/Missing.mid").mkdir(parents=True)
         old_size = music_library.BATCH_SIZE
@@ -112,6 +122,7 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.count(""), 3)
 
         (self.lib_folder / "A-D/Gone/Missing.mid").rmdir()
+        make_midi(self.lib_folder / "A-D/Gone/Missing.mid")
         self.assertEqual(self.library.load_index(self.csv_path), 1)
 
     def test_tc_p01_search_title_and_composer(self):
@@ -122,16 +133,16 @@ class MusicLibraryTests(unittest.TestCase):
 
         self.assertEqual(self.library.search("DEBUSSY")[0].composer, "Claude Debussy")
 
-        self.assertEqual(len(self.library.search("")), 4)
-        self.assertEqual(len(self.library.search("   ")), 4)
-        self.assertEqual(self.library.count(""), 4)
+        self.assertEqual(len(self.library.search("")), 3)
+        self.assertEqual(len(self.library.search("   ")), 3)
+        self.assertEqual(self.library.count(""), 3)
         self.assertEqual(self.library.count("rag"), 1)
         self.assertEqual(len(self.library.search("", limit=2)), 2)
 
     def test_tc_r02_code_like_text(self):
         self.library.load_index(self.csv_path)
         self.assertEqual(self.library.search("'; DROP TABLE music_item; --"), [])
-        self.assertEqual(self.library.count(""), 4)
+        self.assertEqual(self.library.count(""), 3)
 
     def test_accented_search(self):
         self.library.load_index(self.csv_path)
@@ -140,7 +151,7 @@ class MusicLibraryTests(unittest.TestCase):
     def test_search_order(self):
         self.library.load_index(self.csv_path)
         composers = [song.composer for song in self.library.search("")]
-        self.assertEqual(composers, ["Antonín Dvořák", "Bad", "Claude Debussy", "Scott Joplin"])
+        self.assertEqual(composers, ["Antonín Dvořák", "Claude Debussy", "Scott Joplin"])
 
     def test_tc_p02_add_survives_restart(self):
         item = self.library.add("My Song.mid", midi_bytes())
@@ -182,6 +193,7 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertEqual(item.title, "'; DROP TABLE music item; --")
         self.assertEqual(self.library.count(""), 2)
 
+    # checks for duplicates by file name and contents
     def test_tc_r03_duplicate_upload(self):
         self.library.add("a.mid", midi_bytes())
         with self.assertRaises(ValueError):
@@ -198,6 +210,7 @@ class MusicLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.add("SONG.MID", midi_bytes()).title, "SONG")
         self.assertEqual(self.library.add("tune.midi", midi_bytes(64)).title, "tune")
 
+    # checks that a failed upload leaves no song in the database
     def test_tc_r04_failed_save_rolls_back(self):
         self.personal.rmdir()
         self.personal.write_text("x")
@@ -268,6 +281,7 @@ class MusicLibraryTests(unittest.TestCase):
 
 class ComposerTests(unittest.TestCase):
 
+    # sets up songs to test how composers get sorted
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         folder = Path(self.temp.name)

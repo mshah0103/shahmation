@@ -1,3 +1,4 @@
+
 #include "Board.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +9,7 @@ struct Command {
   int numbers;
 };
 
+// lists how many numbers go with each command
 static const Command COMMANDS[] = {
   {"HELLO", 0}, {"PING", 0}, {"ALLOFF", 0}, {"ON", 2}, {"OFF", 1}, {"PEDAL", 1},
   {"SET", 3}, {"GET", 1}, {"SETPEDAL", 1}, {"GETPEDAL", 0}, {"SAVE", 0},
@@ -31,6 +33,7 @@ static bool readNumber(const char* text, long* number, const char** after) {
 }
 
 static int numbersWanted(const char* word, int wordLength) {
+  // looks for the command in the list
   for (int i = 0; i < NUM_COMMANDS; i++) {
     if ((int)strlen(COMMANDS[i].word) == wordLength && strncmp(word, COMMANDS[i].word, wordLength) == 0) {
       return COMMANDS[i].numbers;
@@ -47,6 +50,7 @@ Board::Board(int boardNumber) {
   } else {
     first = LOWEST_NOTE + (number - 1) * NUM_KEYS;
     last = first + NUM_KEYS - 1;
+    // stops at the highest note on the piano
     if (last > HIGHEST_NOTE) {
       last = HIGHEST_NOTE;
     }
@@ -62,10 +66,12 @@ Board::Board(int boardNumber) {
 
 void Board::update(unsigned long time) {
   now = time;
+  // updates the timer for each key
   for (int i = 0; i < NUM_KEYS; i++) {
     keys[i].update(now);
   }
   pedal.update(now);
+  // lets go of everything if the app stops checking in
   if (timer.expired(now) && (onCount() > 0 || pedal.isDown())) {
     allOff();
   }
@@ -79,10 +85,12 @@ void Board::allOff() {
 }
 
 void Board::useSettings(KeySettings saved) {
+  // keeps the current settings if the saved ones are invalid
   if (!saved.isValid()) {
     return;
   }
   keySettings = saved;
+  // sets the strike and hold power for each key
   for (int i = 0; i < NUM_KEYS; i++) {
     keys[i].setPower(keySettings.strike(i), keySettings.hold(i));
   }
@@ -147,6 +155,7 @@ int Board::lastNote() {
   return last;
 }
 
+// collects characters until the end of the line
 const char* Board::feed(char c) {
   if (c == '\r') {
     return nullptr;
@@ -167,6 +176,7 @@ const char* Board::feed(char c) {
   length = 0;
   tooLong = false;
 
+  // rejects the whole command if it didnt fit
   if (wasTooLong) {
     snprintf(reply, sizeof(reply), "ERR line too long");
     return reply;
@@ -190,6 +200,7 @@ const char* Board::receive(const char* text) {
   long n[3] = {0, 0, 0};
   int count = 0;
   bool numbersOk = true;
+  // reads one number at a time
   while (*rest != '\0') {
     if (count == 3 || !readNumber(rest, &n[count], &rest)) {
       numbersOk = false;
@@ -198,6 +209,7 @@ const char* Board::receive(const char* text) {
     count++;
   }
 
+  // checks the command and how many numbers came with it
   int wanted = numbersWanted(text, wordLength);
   if (wanted < 0) {
     snprintf(reply, sizeof(reply), "ERR unknown command");
@@ -210,6 +222,7 @@ const char* Board::receive(const char* text) {
     run(word, n);
   }
 
+  // only restarts the timer if the command worked
   if (strncmp(reply, "ERR", 3) != 0) {
     timer.reset(now);
   }
@@ -233,6 +246,7 @@ void Board::run(const char* word, long* n) {
     } else if (n[1] < 1 || n[1] > 127) {
       snprintf(reply, sizeof(reply), "ERR bad velocity");
     } else {
+      // subtracts the first note to get the key number on this board
       keys[n[0] - first].strike(n[1], now);
       snprintf(reply, sizeof(reply), "OK");
     }

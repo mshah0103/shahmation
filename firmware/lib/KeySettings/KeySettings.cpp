@@ -1,3 +1,4 @@
+
 #include "KeySettings.h"
 
 static bool goodKey(int strike, int hold) {
@@ -50,6 +51,7 @@ int KeySettings::pedalHold() {
   return pedal;
 }
 
+// checks the saved settings before using them on the piano
 bool KeySettings::isValid() {
   if (check != SETTINGS_CHECK || !goodPedal(pedal)) {
     return false;

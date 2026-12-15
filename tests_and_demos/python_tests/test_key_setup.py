@@ -1,3 +1,10 @@
+# all test code was created with the help of tools
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "app"))
+
 import json
 import tempfile
 import unittest
@@ -12,6 +19,7 @@ from piano import Piano
 
 class KeySetupTests(unittest.TestCase):
 
+    # makes a temporary folder for the settings
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
@@ -33,9 +41,11 @@ class KeySetupTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    # skips the first command and returns the rest
     def sent(self, name):
         return self.ports[name].lines[1:]
 
+    # opens the settings file so the test can check whats inside
     def read_json(self, kind, name):
         return json.loads((self.folder / kind / name).read_text())
 
@@ -65,6 +75,7 @@ class KeySetupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.setup.test_key(60, 90, 45)
 
+    # compares the original settings with what the board saved
     def test_tc_m04_save_backs_up_then_reads_back(self):
         self.setup.test_key(30, 120, 60)
         self.setup.test_key(30, 130, 50)
@@ -96,6 +107,7 @@ class KeySetupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.setup.save_key(30)
 
+    # checks if the app notices when the board forgets a setting
     def test_save_mismatch_is_an_error(self):
         self.setup.test_key(30, 120, 60)
         self.ports["board1"].forget_on_save = True

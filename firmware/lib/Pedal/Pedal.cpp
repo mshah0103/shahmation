@@ -1,3 +1,4 @@
+
 #include "Pedal.h"
 
 Pedal::Pedal() {
@@ -11,6 +12,7 @@ void Pedal::setHold(int power) {
 }
 
 void Pedal::press(unsigned long now) {
+  // keeps a second press from restarting the timer
   if (down) {
     return;
   }
@@ -24,9 +26,11 @@ void Pedal::update(unsigned long now) {
   if (!down) {
     return;
   }
+  // lets the pedal up if its been down too long
   if (now - startTime >= PEDAL_MAX_ON_MS) {
     release();
   } else if (pressing && now - startTime >= PEDAL_PRESS_MS) {
+    // switches to hold power once the pedal is down
     pressing = false;
     currentPower = holdPower;
   }

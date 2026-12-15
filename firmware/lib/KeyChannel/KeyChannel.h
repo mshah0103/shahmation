@@ -1,3 +1,4 @@
+
 #ifndef KEY_CHANNEL_H
 #define KEY_CHANNEL_H
 
@@ -24,6 +25,8 @@ class KeyChannel {
   int minStrike;
   int holdPower;
   unsigned long startTime;
+  unsigned long strikeTime;
+  bool timedOut;
 };
 
 #endif

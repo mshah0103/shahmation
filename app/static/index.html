@@ -1,35 +1,56 @@
 <!doctype html>
+<!-- html created with figma -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <title>ShahMation</title>
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
     <div class="app">
+      <!-- shows if the piano is connected -->
       <header class="top">
         <a class="wordmark" href="#now">ShahMation</a>
         <span class="spacer"></span>
-        <a class="status-dot" href="#keys" aria-label="Board status"><span id="headerDot" class="dot"></span></a>
+        <a class="status-dot" href="#keys" aria-label="Board status"
+          ><span id="headerDot" class="dot"></span
+        ></a>
         <span id="statusText" class="status-text">Not connected</span>
-        <button id="connectButton" class="hit"><span class="pill brass">Connect</span></button>
-        <button id="panicButton" class="hit" aria-label="Panic, turn everything off">
+        <button id="connectButton" class="hit">
+          <span class="pill brass">Connect</span>
+        </button>
+        <button
+          id="panicButton"
+          class="hit"
+          aria-label="Panic, turn everything off"
+        >
           <span id="panicPill" class="pill panic">
-            <svg class="icon" viewBox="0 0 24 24"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" /></svg>
+            <svg class="icon" viewBox="0 0 24 24">
+              <path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" />
+            </svg>
             Panic
           </span>
         </button>
       </header>
 
+      <!-- buttons to switch screens -->
       <nav class="nav">
         <a href="#now" data-tab="now">
           <svg class="icon" viewBox="0 0 24 24">
             <path d="M6.6 3.2h10.8v2.1H6.6z" />
-            <path d="M8.4 5.3C5.2 8.2 5.4 13.6 9.2 16.7M15.6 5.3c3.2 2.9 3 8.3-.8 11.4" />
+            <path
+              d="M8.4 5.3C5.2 8.2 5.4 13.6 9.2 16.7M15.6 5.3c3.2 2.9 3 8.3-.8 11.4"
+            />
             <path d="M8.6 16.7h6.8v2H8.6zM10.9 5.3v11.4M13.1 5.3v11.4" />
             <path d="M9.4 18.7l-2.1 2.1M12 18.7v2.7M14.6 18.7l2.1 2.1" />
           </svg>
@@ -37,7 +58,9 @@
         </a>
         <a href="#library" data-tab="library">
           <svg class="icon" viewBox="0 0 24 24">
-            <path d="M4 4h4v16H4zM9.5 6.5h4V20h-4zM15.2 6.9l3.6-1 3.3 12.6-3.6 1z" />
+            <path
+              d="M4 4h4v16H4zM9.5 6.5h4V20h-4zM15.2 6.9l3.6-1 3.3 12.6-3.6 1z"
+            />
             <path opacity=".45" d="M4 7.5h4M4 16.5h4M9.5 9.5h4" />
           </svg>
           <span>Library</span>
@@ -51,14 +74,19 @@
         </a>
         <a href="#voicing" data-tab="voicing">
           <svg class="icon" viewBox="0 0 24 24">
-            <path d="M6 3.5V8M6 12v8.5M12 3.5v10M12 17.5v3M18 3.5V6M18 10v10.5" />
-            <circle cx="6" cy="10" r="2" /><circle cx="12" cy="15.5" r="2" /><circle cx="18" cy="8" r="2" />
+            <path
+              d="M6 3.5V8M6 12v8.5M12 3.5v10M12 17.5v3M18 3.5V6M18 10v10.5"
+            />
+            <circle cx="6" cy="10" r="2" />
+            <circle cx="12" cy="15.5" r="2" />
+            <circle cx="18" cy="8" r="2" />
           </svg>
           <span>Voicing</span>
         </a>
       </nav>
 
       <main class="content">
+        <!-- shows whats playing -->
         <section id="now" class="now" hidden>
           <div class="beam"></div>
           <div class="now-grid">
@@ -70,14 +98,21 @@
                   <span></span>
                   <svg class="icon" viewBox="0 0 24 24">
                     <path d="M6.6 3.2h10.8v2.1H6.6z" />
-                    <path d="M8.4 5.3C5.2 8.2 5.4 13.6 9.2 16.7M15.6 5.3c3.2 2.9 3 8.3-.8 11.4" />
-                    <path d="M8.6 16.7h6.8v2H8.6zM10.9 5.3v11.4M13.1 5.3v11.4" />
-                    <path d="M9.4 18.7l-2.1 2.1M12 18.7v2.7M14.6 18.7l2.1 2.1" />
+                    <path
+                      d="M8.4 5.3C5.2 8.2 5.4 13.6 9.2 16.7M15.6 5.3c3.2 2.9 3 8.3-.8 11.4"
+                    />
+                    <path
+                      d="M8.6 16.7h6.8v2H8.6zM10.9 5.3v11.4M13.1 5.3v11.4"
+                    />
+                    <path
+                      d="M9.4 18.7l-2.1 2.1M12 18.7v2.7M14.6 18.7l2.1 2.1"
+                    />
                   </svg>
                   <span></span>
                 </p>
                 <p class="card-title"></p>
               </div>
+              <!-- shows the reflection under the card -->
               <div class="floor"><div id="mirror" class="mirror"></div></div>
             </div>
 
@@ -85,25 +120,45 @@
               <p class="kicker">Now performing</p>
               <h1 id="nowTitle" class="now-title">Nothing selected</h1>
               <p id="nowComposer" class="now-composer"></p>
-              <a id="openLibrary" class="link" href="#library">Open the library</a>
+              <a id="openLibrary" class="link" href="#library"
+                >Open the library</a
+              >
+              <!-- shows how far into the song you are -->
               <div id="progress" class="progress">
-                <div id="groove" class="groove-hit" title="Click to jump"><div class="groove"><div id="progressFill" class="fill"></div></div></div>
-                <div class="times"><span id="timePos">0:00</span><span id="timeLen">0:00</span></div>
+                <div id="groove" class="groove-hit" title="Click to jump">
+                  <div class="groove">
+                    <div id="progressFill" class="fill"></div>
+                  </div>
+                </div>
+                <div class="times">
+                  <span id="timePos">0:00</span><span id="timeLen">0:00</span>
+                </div>
               </div>
               <div class="transport">
                 <button id="stopButton" class="stop-disc" aria-label="Stop">
-                  <svg class="icon" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /><path opacity=".45" d="M9.5 9.5h5v5h-5z" /></svg>
+                  <svg class="icon" viewBox="0 0 24 24">
+                    <path d="M6 6h12v12H6z" />
+                    <path opacity=".45" d="M9.5 9.5h5v5h-5z" />
+                  </svg>
                 </button>
-                <button id="playButton" class="play-disc" aria-label="Play"></button>
+                <button
+                  id="playButton"
+                  class="play-disc"
+                  aria-label="Play"
+                ></button>
               </div>
               <div class="speed">
                 <span class="speed-label">Speed</span>
                 <button id="slower" class="disc" aria-label="Slower">
-                  <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13" /></svg>
+                  <svg class="icon" viewBox="0 0 24 24">
+                    <path d="M5.5 12h13" />
+                  </svg>
                 </button>
                 <span id="speedText" class="speed-text">1.0×</span>
                 <button id="faster" class="disc" aria-label="Faster">
-                  <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13M12 5.5v13" /></svg>
+                  <svg class="icon" viewBox="0 0 24 24">
+                    <path d="M5.5 12h13M12 5.5v13" />
+                  </svg>
                 </button>
               </div>
               <p id="nowError" class="error" role="alert"></p>
@@ -111,18 +166,28 @@
           </div>
         </section>
 
+        <!-- lets you browse the music library -->
         <section id="library" hidden>
           <div class="page">
             <h1 class="page-title">Library</h1>
             <div class="controls">
               <label class="search">
                 <svg class="icon" viewBox="0 0 24 24">
-                  <circle cx="10.5" cy="10.5" r="6.5" /><circle opacity=".45" cx="10.5" cy="10.5" r="3.5" /><path d="M15.3 15.3l5.2 5.2" />
+                  <circle cx="10.5" cy="10.5" r="6.5" />
+                  <circle opacity=".45" cx="10.5" cy="10.5" r="3.5" />
+                  <path d="M15.3 15.3l5.2 5.2" />
                 </svg>
-                <input id="searchBox" type="search" placeholder="Search by title or composer" autocomplete="off" />
+                <input
+                  id="searchBox"
+                  type="search"
+                  placeholder="Search by title or composer"
+                  autocomplete="off"
+                />
               </label>
               <label id="dropBox" class="drop">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M12 15.5V4M7.5 8.5L12 4l4.5 4.5M4.5 14.5v5h15v-5" /></svg>
+                <svg class="icon" viewBox="0 0 24 24">
+                  <path d="M12 15.5V4M7.5 8.5L12 4l4.5 4.5M4.5 14.5v5h15v-5" />
+                </svg>
                 <span class="drop-label">Add MIDI</span>
                 <span class="drop-hint">Drop or choose a .mid</span>
                 <input id="fileInput" type="file" accept=".mid,.midi" hidden />
@@ -135,23 +200,46 @@
               <button class="view" data-view="mine">My MIDI</button>
             </div>
 
+            <!-- shows the search results -->
             <div id="songsView">
               <p id="statusLine" class="note">Loading the library…</p>
-              <div class="table-head"><span>Title</span><span>Composer</span><span>Length</span></div>
+              <div class="table-head">
+                <span>Title</span><span>Composer</span><span>Length</span>
+              </div>
               <ul id="songList" class="songs"></ul>
             </div>
 
+            <!-- shows the composer cards and their songs -->
             <div id="composersView" class="flow-layout" hidden>
               <div class="flow-side">
                 <div id="flow" class="flow"></div>
                 <div class="flow-floor"></div>
                 <div class="flow-controls">
-                  <button id="flowLeft" class="disc" aria-label="Previous composer">
-                    <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" /></svg>
+                  <button
+                    id="flowLeft"
+                    class="disc"
+                    aria-label="Previous composer"
+                  >
+                    <svg class="icon" viewBox="0 0 24 24">
+                      <path d="M14.5 6l-6 6 6 6" />
+                    </svg>
                   </button>
-                  <input id="flowSlider" type="range" min="0" max="0" value="0" aria-label="Scroll through composers" />
-                  <button id="flowRight" class="disc" aria-label="Next composer">
-                    <svg class="icon" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" /></svg>
+                  <input
+                    id="flowSlider"
+                    type="range"
+                    min="0"
+                    max="0"
+                    value="0"
+                    aria-label="Scroll through composers"
+                  />
+                  <button
+                    id="flowRight"
+                    class="disc"
+                    aria-label="Next composer"
+                  >
+                    <svg class="icon" viewBox="0 0 24 24">
+                      <path d="M9.5 6l6 6-6 6" />
+                    </svg>
                   </button>
                 </div>
                 <p id="flowName" class="flow-name"></p>
@@ -163,14 +251,18 @@
               </div>
             </div>
 
+            <!-- lets you upload your own midi files -->
             <div id="mineView" hidden>
               <p id="mineStatus" class="note"></p>
-              <div class="table-head mine"><span>Title</span><span>Composer</span><span>Length</span></div>
+              <div class="table-head mine">
+                <span>Title</span><span>Composer</span><span>Length</span>
+              </div>
               <ul id="mineList" class="songs"></ul>
             </div>
           </div>
         </section>
 
+        <!-- lets you pick a key and play it -->
         <section id="keys" hidden>
           <div class="page">
             <h1 class="page-title">Key Check</h1>
@@ -179,11 +271,20 @@
                 <h2 class="panel-title">Board</h2>
                 <div class="info-row">
                   <span>Status</span>
-                  <span><span id="boardDot" class="dot"></span> <span id="boardState">Not connected</span></span>
+                  <span
+                    ><span id="boardDot" class="dot"></span>
+                    <span id="boardState">Not connected</span></span
+                  >
                 </div>
-                <div class="info-row"><span>Boards</span><span id="boardNumber">–</span></div>
-                <div class="info-row"><span>Notes</span><span id="boardNotes">–</span></div>
-                <div class="info-row"><span>Pedal</span><span id="boardPedal">–</span></div>
+                <div class="info-row">
+                  <span>Boards</span><span id="boardNumber">–</span>
+                </div>
+                <div class="info-row">
+                  <span>Notes</span><span id="boardNotes">–</span>
+                </div>
+                <div class="info-row">
+                  <span>Pedal</span><span id="boardPedal">–</span>
+                </div>
                 <button id="boardConnect" class="pill lacquer">Connect</button>
               </div>
 
@@ -191,11 +292,17 @@
                 <h2 class="panel-title">One-note test</h2>
                 <div class="stepper">
                   <button id="noteDown" class="disc" aria-label="Lower note">
-                    <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13" /></svg>
+                    <svg class="icon" viewBox="0 0 24 24">
+                      <path d="M5.5 12h13" />
+                    </svg>
                   </button>
-                  <div class="readout"><span id="noteNumber">21</span><span id="noteName">A0</span></div>
+                  <div class="readout">
+                    <span id="noteNumber">21</span><span id="noteName">A0</span>
+                  </div>
                   <button id="noteUp" class="disc" aria-label="Higher note">
-                    <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13M12 5.5v13" /></svg>
+                    <svg class="icon" viewBox="0 0 24 24">
+                      <path d="M5.5 12h13M12 5.5v13" />
+                    </svg>
                   </button>
                 </div>
                 <div id="keyStrip" class="key-strip"></div>
@@ -206,6 +313,7 @@
           </div>
         </section>
 
+        <!-- lets you test and save the key and pedal settings -->
         <section id="voicing" hidden>
           <div class="page">
             <h1 class="page-title">Voicing</h1>
@@ -214,22 +322,42 @@
                 <h2 class="panel-title">Key calibration</h2>
                 <div class="stepper">
                   <button id="calDown" class="disc" aria-label="Lower note">
-                    <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13" /></svg>
+                    <svg class="icon" viewBox="0 0 24 24">
+                      <path d="M5.5 12h13" />
+                    </svg>
                   </button>
-                  <div class="readout"><span id="calNumber">21</span><span id="calName">A0</span></div>
+                  <div class="readout">
+                    <span id="calNumber">21</span><span id="calName">A0</span>
+                  </div>
                   <button id="calUp" class="disc" aria-label="Higher note">
-                    <svg class="icon" viewBox="0 0 24 24"><path d="M5.5 12h13M12 5.5v13" /></svg>
+                    <svg class="icon" viewBox="0 0 24 24">
+                      <path d="M5.5 12h13M12 5.5v13" />
+                    </svg>
                   </button>
                 </div>
-                <div class="info-row"><span>Board</span><span id="calBoard">–</span></div>
+                <div class="info-row">
+                  <span>Board</span><span id="calBoard">–</span>
+                </div>
                 <label class="slider-row">
                   <span>Minimum strike</span>
-                  <input id="strikeSlider" type="range" min="1" max="255" value="90" />
+                  <input
+                    id="strikeSlider"
+                    type="range"
+                    min="1"
+                    max="255"
+                    value="90"
+                  />
                   <span id="strikeValue" class="slider-value">90</span>
                 </label>
                 <label class="slider-row">
                   <span>Hold</span>
-                  <input id="holdSlider" type="range" min="0" max="120" value="45" />
+                  <input
+                    id="holdSlider"
+                    type="range"
+                    min="0"
+                    max="120"
+                    value="45"
+                  />
                   <span id="holdValue" class="slider-value">45</span>
                 </label>
                 <div class="buttons">
@@ -243,7 +371,13 @@
                 <h2 class="panel-title">Sustain pedal</h2>
                 <label class="slider-row">
                   <span>Hold</span>
-                  <input id="pedalSlider" type="range" min="40" max="255" value="150" />
+                  <input
+                    id="pedalSlider"
+                    type="range"
+                    min="40"
+                    max="255"
+                    value="150"
+                  />
                   <span id="pedalValue" class="slider-value">150</span>
                 </label>
                 <div class="buttons">
@@ -256,26 +390,37 @@
           </div>
         </section>
 
+        <!-- shows up when you hit panic -->
         <section id="panicScreen" class="panic-screen" hidden>
           <div class="panic-disc">
-            <svg class="icon" viewBox="0 0 24 24"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" /></svg>
+            <svg class="icon" viewBox="0 0 24 24">
+              <path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" />
+            </svg>
           </div>
-          <h1>All outputs off</h1>
+          <h1 id="panicTitle" role="status">Stopping…</h1>
           <p>Reconnect to play again.</p>
           <button id="reconnectButton" class="pill brass big">Reconnect</button>
           <p id="panicNote" class="error"></p>
         </section>
       </main>
 
+      <!-- shows the little player on the other screens -->
       <div id="mini" class="mini" hidden>
         <div id="miniBar" class="mini-bar"></div>
         <a class="mini-text" href="#now">
           <span id="miniTitle" class="mini-title"></span>
           <span id="miniComposer" class="mini-composer"></span>
         </a>
-        <button id="miniPlay" class="play-disc small" aria-label="Play"></button>
+        <button
+          id="miniPlay"
+          class="play-disc small"
+          aria-label="Play"
+        ></button>
         <button id="miniStop" class="stop-bare" aria-label="Stop">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /><path opacity=".45" d="M9.5 9.5h5v5h-5z" /></svg>
+          <svg class="icon" viewBox="0 0 24 24">
+            <path d="M6 6h12v12H6z" />
+            <path opacity=".45" d="M9.5 9.5h5v5h-5z" />
+          </svg>
         </button>
       </div>
     </div>
